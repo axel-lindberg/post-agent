@@ -6,6 +6,7 @@ import {
   NotFoundError,
   PayloadTooLargeError,
   toErrorResponse,
+  UnsupportedMediaTypeError,
   UpstreamError,
   ValidationError,
 } from "./errors";
@@ -17,6 +18,7 @@ describe("mapError", () => {
     [new ValidationError("Bad input"), 400, "VALIDATION_ERROR"],
     [new NotFoundError("Post not found"), 404, "NOT_FOUND"],
     [new PayloadTooLargeError("Input too large"), 413, "PAYLOAD_TOO_LARGE"],
+    [new UnsupportedMediaTypeError("Send JSON"), 415, "UNSUPPORTED_MEDIA_TYPE"],
     [new UpstreamError(), 502, "UPSTREAM_ERROR"],
     [new LlmOutputError(), 502, "LLM_OUTPUT_ERROR"],
   ] as const)("maps %o to %i %s", (error, status, code) => {
