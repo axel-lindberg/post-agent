@@ -21,6 +21,7 @@ export type SafeFetchFailure =
   | "too_many_redirects"
   | "http_status"
   | "unsupported_content_type"
+  | "unsupported_encoding"
   | "too_large"
   | "timeout"
   | "network";
@@ -173,8 +174,13 @@ function resolveLocation(location: string, base: URL): string {
   }
 }
 
-/** DNS lookup that refuses a host if any of its addresses is blocked. */
-function guardedLookup(config: SafeFetchConfig): LookupFunction {
+/**
+ * DNS lookup that refuses a host if any of its addresses is blocked, then
+ * honours the address family the connection asked for.
+ */
+export function guardedLookup(
+  config: Pick<SafeFetchConfig, "resolve" | "isAllowedAddress">,
+): LookupFunction {
   return (hostname, options, callback) => {
     config.resolve(hostname).then(
       (addresses) => {
@@ -196,16 +202,31 @@ function guardedLookup(config: SafeFetchConfig): LookupFunction {
           );
           return;
         }
-        if (options.all) {
-          callback(null, addresses);
-        } else {
-          const [first] = addresses as [LookupAddress];
-          callback(null, first.address, first.family);
+        const family = requestedFamily(options.family);
+        const usable = family
+          ? addresses.filter((address) => address.family === family)
+          : addresses;
+        const [first] = usable;
+        if (first === undefined) {
+          callback(
+            new SafeFetchError("network", `Host has no IPv${family} address`),
+            "",
+            0,
+          );
+          return;
         }
+        if (options.all) callback(null, usable);
+        else callback(null, first.address, first.family);
       },
       (error: NodeJS.ErrnoException) => callback(error, "", 0),
     );
   };
+}
+
+function requestedFamily(family: unknown): 4 | 6 | undefined {
+  if (family === 4 || family === "IPv4") return 4;
+  if (family === 6 || family === "IPv6") return 6;
+  return undefined;
 }
 
 type Hop =
@@ -275,6 +296,22 @@ function handleResponse(
       new SafeFetchError(
         "unsupported_content_type",
         `Content type ${mediaType || "(none)"} is not allowed`,
+      ),
+    );
+    return;
+  }
+
+  // We ask for identity; a server that compresses anyway would hand the model
+  // binary noise, and decompressing would make the size cap meaningless.
+  const encoding = (response.headers["content-encoding"] ?? "")
+    .trim()
+    .toLowerCase();
+  if (encoding !== "" && encoding !== "identity") {
+    response.destroy();
+    reject(
+      new SafeFetchError(
+        "unsupported_encoding",
+        `Content encoding ${encoding} is not supported`,
       ),
     );
     return;

@@ -101,6 +101,61 @@ describe("htmlToText", () => {
     );
   });
 
+  describe("regressions from review", () => {
+    it("keeps the page when </head> is left out", () => {
+      expect(
+        htmlToText(
+          "<html><head><title>T</title><body><header>Logo</header><p>Hello world</p>",
+        ),
+      ).toMatchObject({ title: "T", text: "Logo\nHello world" });
+      expect(
+        htmlToText("<html><head><title>T</title><body><p>Hello world</p>").text,
+      ).toBe("Hello world");
+    });
+
+    it("keeps the page when there is no </head> and no <body>", () => {
+      expect(
+        htmlToText("<head><style>p{}</style><p>Hello</p><header>Top</header>")
+          .text,
+      ).toBe("Hello\nTop");
+    });
+
+    it("does not end <head> at </header>", () => {
+      expect(
+        htmlToText(
+          "<head><title>T</title></head><header>Logo</header><p>Hi</p>",
+        ).text,
+      ).toBe("Logo\nHi");
+    });
+
+    it("treats <!-- inside a script as script content", () => {
+      expect(
+        htmlToText("<script>var a='<!--';</script><p>Visible text</p>").text,
+      ).toBe("Visible text");
+    });
+
+    it("treats <script> inside a comment as comment content", () => {
+      expect(htmlToText("<!-- <script> --><p>Visible text</p>").text).toBe(
+        "Visible text",
+      );
+    });
+
+    it("keeps a > inside a quoted attribute inside the tag", () => {
+      expect(htmlToText('<p><a title="x > y">Link</a></p>').text).toBe("Link");
+      expect(htmlToText(`<p><img alt='a > b'>Caption</p>`).text).toBe(
+        "Caption",
+      );
+      expect(
+        htmlToText('<meta name="description" content="Fika > coffee">')
+          .description,
+      ).toBe("Fika > coffee");
+    });
+
+    it("still strips a tag with an unmatched quote", () => {
+      expect(htmlToText(`<p><a href=x'y>Link</a></p>`).text).toBe("Link");
+    });
+  });
+
   // Pages are untrusted and up to 2 MB: hostile markup must not make the
   // converter quadratic. The bound is generous to stay stable on slow CI.
   it.each([
@@ -110,6 +165,10 @@ describe("htmlToText", () => {
     ["unterminated tags", "<a ".repeat(650_000)],
     ["entity-like text", "&#1".repeat(650_000)],
     ["meta tags", '<meta content="x"'.repeat(110_000)],
+    ["quoted attributes without >", '<a "x"'.repeat(330_000)],
+    ["unmatched quotes", '<a title="'.repeat(200_000)],
+    ["unclosed heads", "<head".repeat(400_000)],
+    ["heads with headers", "<head></header>".repeat(130_000)],
   ])("stays fast on 2 MB of %s", (_label, input) => {
     const started = performance.now();
     htmlToText(input);
@@ -123,6 +182,9 @@ describe("decodeEntities", () => {
     ["&#229;&#xE4;&#XF6;", "åäö"],
     ["&euro;12 &ndash; &hellip;", "€12 – …"],
     ["&unknown; stays", "&unknown; stays"],
+    // Regression: names on Object.prototype must not decode to functions
+    ["a &toString; b", "a &toString; b"],
+    ["&valueOf;&constructor;", "&valueOf;&constructor;"],
     ["&amp;lt;", "&lt;"],
     ["&#0; &#xD800; &#x110000;", "� � �"],
     ["no entities", "no entities"],

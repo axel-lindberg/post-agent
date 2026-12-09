@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createSafeFetch,
   decodeBody,
+  guardedLookup,
   parseContentType,
   SafeFetchError,
   type SafeFetchConfig,
@@ -285,6 +286,34 @@ describe("safeFetch", () => {
       );
     });
 
+    it.each(["gzip", "br", "deflate"])(
+      "rejects a %s-compressed body we did not ask for",
+      async (encoding) => {
+        const path = `/encoded-${encoding}`;
+        routes.set(path, (_request, response) => {
+          response.writeHead(200, {
+            "content-type": "text/html",
+            "content-encoding": encoding,
+          });
+          response.end(Buffer.from([0x1f, 0x8b, 0x08, 0x00]));
+        });
+        await expectFailure(
+          testFetch().fetch(at(path)),
+          "unsupported_encoding",
+        );
+      },
+    );
+
+    it("accepts an explicit identity encoding", async () => {
+      routes.set(
+        "/identity",
+        html("plain", { "content-encoding": "identity" }),
+      );
+      await expect(testFetch().fetch(at("/identity"))).resolves.toMatchObject({
+        text: "plain",
+      });
+    });
+
     it("rejects a declared content length over the cap", async () => {
       routes.set("/big-declared", html("x".repeat(101)));
       await expectFailure(
@@ -384,5 +413,54 @@ describe("decodeBody", () => {
 
   it("defaults to UTF-8", () => {
     expect(decodeBody(Buffer.from("Öppet"), undefined)).toBe("Öppet");
+  });
+});
+
+describe("guardedLookup", () => {
+  const addresses: LookupAddress[] = [
+    { address: "2606:4700::1", family: 6 },
+    { address: "93.184.216.34", family: 4 },
+  ];
+  const lookup = guardedLookup({
+    resolve: async () => addresses,
+    isAllowedAddress: () => true,
+  });
+
+  function run(options: Record<string, unknown>) {
+    return new Promise<{ error: unknown; result: unknown[] }>((resolve) => {
+      lookup("shop.test", options, (error, ...result) =>
+        resolve({ error, result }),
+      );
+    });
+  }
+
+  it.each([
+    [{ family: 4 }, "93.184.216.34", 4],
+    [{ family: "IPv4" }, "93.184.216.34", 4],
+    [{ family: 6 }, "2606:4700::1", 6],
+    [{}, "2606:4700::1", 6],
+  ])("honours %j for a single address", async (options, address, family) => {
+    expect(await run(options)).toEqual({
+      error: null,
+      result: [address, family],
+    });
+  });
+
+  it("returns only addresses of the requested family with all: true", async () => {
+    expect(await run({ all: true, family: 4 })).toEqual({
+      error: null,
+      result: [[{ address: "93.184.216.34", family: 4 }]],
+    });
+  });
+
+  it("fails when no address has the requested family", async () => {
+    const v6only = guardedLookup({
+      resolve: async () => [{ address: "2606:4700::1", family: 6 }],
+      isAllowedAddress: () => true,
+    });
+    const error = await new Promise((resolve) =>
+      v6only("shop.test", { family: 4 }, (e) => resolve(e)),
+    );
+    expect(error).toMatchObject({ reason: "network" });
   });
 });

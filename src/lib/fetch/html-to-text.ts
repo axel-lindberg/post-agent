@@ -20,22 +20,32 @@ const DROPPED_ELEMENTS = [
   "iframe",
   "head",
 ] as const;
+type DroppedElement = (typeof DROPPED_ELEMENTS)[number];
+
+/**
+ * A tag's attributes, skipping over quoted values so a `>` inside quotes
+ * doesn't end the tag. Quoted values may not contain `<`, which keeps every
+ * match bounded by the next `<` and the pattern linear-time. Each pattern has
+ * a plain fallback for malformed tags such as an unmatched quote.
+ */
+const ATTRIBUTES = `(?:[^<>"']|"[^"<]*"|'[^'<]*')*`;
+const tagPattern = (name: string, flags: string) =>
+  new RegExp(`<${name}(?:${ATTRIBUTES}>|[^<>]*>)`, flags);
 
 const BLOCK_ELEMENTS =
   "address|article|aside|blockquote|br|dd|div|dl|dt|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|td|th|tr|ul";
-const BLOCK_TAG = new RegExp(`<\\/?(?:${BLOCK_ELEMENTS})\\b[^<>]*>`, "gi");
-const LIST_ITEM_OPEN = /<li\b[^<>]*>/gi;
-const ANY_TAG = /<\/?[a-zA-Z][^<>]*>|<![^<>]*>/g;
+const BLOCK_TAG = tagPattern(`\\/?(?:${BLOCK_ELEMENTS})\\b`, "gi");
+const LIST_ITEM_OPEN = tagPattern("li\\b", "gi");
+const ANY_TAG = new RegExp(
+  `${tagPattern("\\/?[a-zA-Z]", "").source}|<![^<>]*>`,
+  "g",
+);
 
 export function htmlToText(html: string): PageText {
   const title = extractTitle(html);
   const description = extractMetaDescription(html);
 
-  let body = removeBetween(html, "<!--", "-->");
-  for (const element of DROPPED_ELEMENTS) {
-    body = removeElement(body, element);
-  }
-  body = body
+  const body = removeNonText(html)
     .replace(LIST_ITEM_OPEN, "\n- ")
     .replace(BLOCK_TAG, "\n")
     .replace(ANY_TAG, " ");
@@ -47,42 +57,97 @@ export function htmlToText(html: string): PageText {
   };
 }
 
-/** Removes `<name ...>...</name>`; an unclosed element is removed to the end. */
-function removeElement(html: string, name: string): string {
+/**
+ * Removes comments and DROPPED_ELEMENTS in one left-to-right pass, so whichever
+ * comes first wins: a `<!--` inside a script or a `<script>` inside a comment
+ * is just content. Linear: every search starts where the last one ended, and
+ * a close tag known to be missing is never searched for again.
+ */
+function removeNonText(html: string): string {
   const lower = html.toLowerCase();
-  const open = `<${name}`;
-  const close = `</${name}`;
+  const missingClose = new Set<DroppedElement>();
   let result = "";
-  let position = 0;
+  let kept = 0; // html[kept..] is not yet copied to result
+  let cursor = 0;
 
   for (;;) {
-    let start = lower.indexOf(open, position);
-    // Skip prefixes of longer names, e.g. <header> when removing <head>.
-    while (start !== -1 && /[a-z0-9-]/.test(lower[start + open.length] ?? "")) {
-      start = lower.indexOf(open, start + open.length);
-    }
-    if (start === -1) return result + html.slice(position);
-    result += html.slice(position, start) + " ";
+    const lt = lower.indexOf("<", cursor);
+    if (lt === -1) return result + html.slice(kept);
 
-    const end = lower.indexOf(close, start + open.length);
-    if (end === -1) return result;
-    const endOfTag = lower.indexOf(">", end);
-    if (endOfTag === -1) return result;
-    position = endOfTag + 1;
+    if (lower.startsWith("<!--", lt)) {
+      result += html.slice(kept, lt) + " ";
+      const end = lower.indexOf("-->", lt + 4);
+      // An unclosed comment runs to the end of the document, as in browsers.
+      if (end === -1) return result;
+      kept = cursor = end + 3;
+      continue;
+    }
+
+    const element = droppedElementAt(lower, lt + 1);
+    if (element === undefined) {
+      cursor = lt + 1;
+      continue;
+    }
+
+    result += html.slice(kept, lt) + " ";
+    const after = lt + 1 + element.length;
+    const end = missingClose.has(element)
+      ? undefined
+      : findElementEnd(lower, element, after);
+
+    if (end !== undefined) {
+      kept = cursor = end;
+    } else if (element === "head") {
+      missingClose.add(element);
+      // </head> is optional; with no <body> either, drop only the <head> tag
+      // (its title, meta, style and script are removed on their own).
+      const endOfTag = lower.indexOf(">", after);
+      kept = cursor = endOfTag === -1 ? html.length : endOfTag + 1;
+    } else {
+      // Unclosed raw-text element: browsers treat the rest as its content.
+      return result;
+    }
   }
 }
 
-function removeBetween(text: string, open: string, close: string): string {
-  let result = "";
-  let position = 0;
-  for (;;) {
-    const start = text.indexOf(open, position);
-    if (start === -1) return result + text.slice(position);
-    result += text.slice(position, start) + " ";
-    const end = text.indexOf(close, start + open.length);
-    if (end === -1) return result;
-    position = end + close.length;
+function droppedElementAt(
+  lower: string,
+  index: number,
+): DroppedElement | undefined {
+  return DROPPED_ELEMENTS.find(
+    (name) =>
+      lower.startsWith(name, index) && !isNameChar(lower[index + name.length]),
+  );
+}
+
+/** Index just past the element's end, or undefined if it never ends. */
+function findElementEnd(
+  lower: string,
+  element: DroppedElement,
+  from: number,
+): number | undefined {
+  const close = findTag(lower, `</${element}`, from);
+  if (element === "head") {
+    // The head also ends where the body starts; keep the <body> tag itself.
+    const body = findTag(lower, "<body", from);
+    if (body !== -1 && (close === -1 || body < close)) return body;
   }
+  if (close === -1) return undefined;
+  const endOfTag = lower.indexOf(">", close);
+  return endOfTag === -1 ? lower.length : endOfTag + 1;
+}
+
+/** Index of `prefix` as a whole tag name (`</head` but not `</header`). */
+function findTag(lower: string, prefix: string, from: number): number {
+  let index = lower.indexOf(prefix, from);
+  while (index !== -1 && isNameChar(lower[index + prefix.length])) {
+    index = lower.indexOf(prefix, index + prefix.length);
+  }
+  return index;
+}
+
+function isNameChar(char: string | undefined): boolean {
+  return char !== undefined && /[a-z0-9-]/.test(char);
 }
 
 function extractTitle(html: string): string | null {
@@ -95,7 +160,7 @@ function extractTitle(html: string): string | null {
   return cleanInline(html.slice(contentStart + 1, end));
 }
 
-const META_TAG = /<meta\b[^<>]*>/gi;
+const META_TAG = tagPattern("meta\\b", "gi");
 const ATTRIBUTE = /([a-zA-Z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g;
 
 function extractMetaDescription(html: string): string | null {
@@ -165,7 +230,12 @@ const ENTITY = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,8}));/g;
 
 export function decodeEntities(text: string): string {
   return text.replace(ENTITY, (whole, decimal, hex, name) => {
-    if (name !== undefined) return NAMED_ENTITIES[name as string] ?? whole;
+    if (name !== undefined) {
+      // Own keys only: "toString" etc. must not resolve to Object.prototype.
+      return Object.hasOwn(NAMED_ENTITIES, name)
+        ? (NAMED_ENTITIES[name as string] as string)
+        : whole;
+    }
     const codePoint = Number.parseInt(
       (decimal ?? hex) as string,
       decimal !== undefined ? 10 : 16,
