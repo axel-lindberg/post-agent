@@ -19,7 +19,15 @@ const LEVEL_RANK: Record<LogLevel, number> = {
   error: 40,
 };
 
-const SENSITIVE_KEY = /authorization|cookie|api[-_]?key|token|secret|password/i;
+// Matched against the key's *suffix* (case/separators ignored) so credentials
+// like `accessToken` or `UPSTASH_REDIS_REST_TOKEN` are hidden while usage
+// metrics like `inputTokens` / `maxTokens` stay visible.
+const SENSITIVE_KEY_SUFFIX =
+  /(authorization|cookies?|apikey|token|secret|password)$/;
+
+function isSensitiveKey(key: string): boolean {
+  return SENSITIVE_KEY_SUFFIX.test(key.toLowerCase().replace(/[-_]/g, ""));
+}
 const REDACTED = "[REDACTED]";
 const MAX_DEPTH = 5;
 
@@ -90,7 +98,7 @@ function sanitize(value: unknown, depth: number): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, inner]) => [
       key,
-      SENSITIVE_KEY.test(key) ? REDACTED : sanitize(inner, depth + 1),
+      isSensitiveKey(key) ? REDACTED : sanitize(inner, depth + 1),
     ]),
   );
 }
