@@ -3,6 +3,7 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
+  | "SOURCE_UNREADABLE"
   | "UPSTREAM_ERROR"
   | "LLM_OUTPUT_ERROR"
   | "INTERNAL_ERROR";
@@ -52,6 +53,23 @@ export class PayloadTooLargeError extends AppError {
 export class UnsupportedMediaTypeError extends AppError {
   readonly code = "UNSUPPORTED_MEDIA_TYPE";
   readonly status = 415;
+}
+
+/**
+ * A user-supplied website couldn't be read or had no usable text. The message
+ * is the same whatever the cause, so the endpoint can't be used to probe which
+ * hosts or ports exist; the real reason goes in `cause` and the logs.
+ */
+export class SourceUnreadableError extends AppError {
+  readonly code = "SOURCE_UNREADABLE";
+  readonly status = 422;
+
+  constructor(options?: { cause?: unknown }) {
+    super(
+      "We couldn't read that website. Paste a description instead.",
+      options,
+    );
+  }
 }
 
 /** A dependency (LLM provider, fetched site, DB) failed. Detail goes in `cause`. */

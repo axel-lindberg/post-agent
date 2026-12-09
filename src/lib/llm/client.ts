@@ -7,7 +7,7 @@ import {
 } from "@/lib/errors";
 import { getEnv } from "@/lib/env";
 import type { Logger } from "@/lib/logger";
-import { estimatePromptTokens } from "./estimate-tokens";
+import { estimatePromptTokens, PER_MESSAGE_OVERHEAD } from "./estimate-tokens";
 import { createOpenAiTransport } from "./openai-transport";
 import type { Prompt } from "./prompts/prompt";
 import { backoffDelayMs, MAX_TRANSIENT_RETRIES, sleep } from "./retry";
@@ -54,6 +54,19 @@ export interface LlmClient {
   generateStructured<S extends z.ZodType>(
     request: StructuredRequest<S>,
   ): Promise<StructuredResult<z.output<S>>>;
+  /**
+   * Estimated input tokens a call may use, including room for the one repair
+   * call (the model's output and the repair message are sent back). The same
+   * estimate the input guard applies, so features that trim untrusted input
+   * can size it to always get the repair attempt.
+   */
+  estimateInputTokens(
+    prompt: Prompt,
+    schema: z.ZodType,
+    maxOutputTokens: number,
+  ): number;
+  /** Calls estimated above this are rejected with 413 before any model call. */
+  readonly maxInputTokens: number;
 }
 
 export interface LlmClientDeps {
@@ -82,6 +95,18 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
   const wait = deps.sleep ?? sleep;
 
   return {
+    maxInputTokens: deps.maxInputTokens,
+
+    estimateInputTokens(prompt, schema, maxOutputTokens) {
+      return (
+        estimatePromptTokens(
+          prompt.instructions,
+          prompt.input,
+          schemaJsonForEstimate(schema),
+        ) + repairReserveTokens(maxOutputTokens)
+      );
+    },
+
     async generateStructured(request) {
       const { feature, prompt, schema, schemaName, maxOutputTokens, ctx } =
         request;
@@ -294,6 +319,18 @@ function schemaJsonForEstimate(schema: z.ZodType): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * What a repair call adds to the input: the model's previous output (at most
+ * `maxOutputTokens`, which at ~4 real chars per token is ~4/3 as many
+ * estimated tokens at 3 chars per token) plus the repair message listing up to
+ * MAX_ISSUES_IN_REPAIR issues.
+ */
+export function repairReserveTokens(maxOutputTokens: number): number {
+  const previousOutput = Math.ceil((maxOutputTokens * 4) / 3);
+  const repairPrompt = 500;
+  return previousOutput + repairPrompt + 2 * PER_MESSAGE_OVERHEAD;
 }
 
 function repairMessage(issues: readonly string[]): string {

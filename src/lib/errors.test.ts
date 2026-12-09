@@ -5,6 +5,7 @@ import {
   mapError,
   NotFoundError,
   PayloadTooLargeError,
+  SourceUnreadableError,
   toErrorResponse,
   UnsupportedMediaTypeError,
   UpstreamError,
@@ -51,6 +52,15 @@ describe("mapError", () => {
     const mapped = mapError(new UpstreamError({ cause }), requestId);
 
     expect(JSON.stringify(mapped.body)).not.toContain("sk-live-abc");
+  });
+
+  it("maps an unreadable source to 422 without the fetch reason", () => {
+    const cause = new Error("blocked_address: 10.0.0.5");
+    const mapped = mapError(new SourceUnreadableError({ cause }), requestId);
+
+    expect(mapped.status).toBe(422);
+    expect(mapped.body.error.code).toBe("SOURCE_UNREADABLE");
+    expect(JSON.stringify(mapped.body)).not.toContain("10.0.0.5");
   });
 
   it.each([

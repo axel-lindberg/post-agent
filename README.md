@@ -13,9 +13,8 @@ and an eval suite with deterministic checks and an LLM judge. It runs locally
 with only an OpenAI API key. See [`CLAUDE.md`](./CLAUDE.md) for the full
 engineering guide.
 
-> **Status:** project foundation only. Env validation, logging, error handling,
-> a health endpoint, CI and the test setup are in place; product features are
-> not built yet.
+> **Status:** foundation plus the brand-extraction API (`POST /api/brand`).
+> There is no UI yet; the content calendar and review flow are not built yet.
 
 ## Tech stack
 
@@ -74,7 +73,7 @@ Before calling a change done: `pnpm lint && pnpm typecheck && pnpm test && pnpm 
 
 ```
 src/
-  app/            Next.js routes; api/health is the only endpoint so far
+  app/            Next.js routes: api/health, api/brand
   components/     presentational React components
   features/       brand/, calendar/, posts/ feature modules
   lib/
@@ -89,6 +88,38 @@ src/
 evals/            fixtures, checks, LLM judge, results (to come)
 tests/e2e/        Playwright tests
 ```
+
+## API
+
+### `POST /api/brand`
+
+Extracts a brand profile from a website or a pasted description.
+
+```jsonc
+// Request: one of
+{ "source": { "kind": "url", "url": "https://bakery.example" } }
+{ "source": { "kind": "text", "text": "We are a sourdough bakery in Uppsala…" } } // ≤ 6,000 chars
+
+// 200
+{
+  "profile": { "businessName": "…", "offer": "…", "audience": "…",
+               "toneOfVoice": { "description": "…", "adjectives": ["…"] },
+               "dos": [], "donts": [], "keyProducts": [{ "name": "…", "description": "…", "price": null }],
+               "facts": [] },
+  "promptVersion": "brand@1",
+  "source": { "kind": "url", "trimmed": false }
+}
+```
+
+A URL is fetched with the SSRF-safe fetcher and converted to text. The page text
+is treated as untrusted: it goes to the model only inside a delimited
+`<website_content>` block, never in the instructions. Long pages are trimmed
+(`trimmed: true`) to what fits the input cap with room left for one repair call:
+about 11,000 characters with the default cap, and never more than 15,000. Errors use the standard error body:
+400 for an invalid request, 413 for input over the token cap, 422
+(`SOURCE_UNREADABLE`) when the site can't be read or has no text (with the same
+message whatever the cause, so the endpoint can't be used to probe the network),
+and 502 when the model fails or returns unusable output.
 
 ## CI
 

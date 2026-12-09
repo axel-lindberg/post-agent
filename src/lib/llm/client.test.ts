@@ -9,9 +9,11 @@ import { createLogger, type LogLevel } from "@/lib/logger";
 import type { RequestContext } from "@/lib/http/route";
 import {
   createLlmClient,
+  repairReserveTokens,
   type LlmCallContext,
   type LlmClientDeps,
 } from "./client";
+import { estimatePromptTokens } from "./estimate-tokens";
 import {
   completed,
   createMockTransport,
@@ -432,5 +434,29 @@ describe("generateStructured", () => {
     const logged = JSON.stringify(lines);
     expect(logged).not.toContain("sourdough");
     expect(logged).not.toContain("cardamom");
+  });
+});
+
+describe("estimateInputTokens", () => {
+  it("adds the repair reserve to the guard's estimate of the first call", () => {
+    const client = createLlmClient({
+      transport: createMockTransport([]),
+      model: "test-model",
+      timeoutMs: 30_000,
+      maxInputTokens: 8_000,
+    });
+
+    const firstCall = estimatePromptTokens(
+      prompt.instructions,
+      prompt.input,
+      JSON.stringify(z.toJSONSchema(schema)),
+    );
+
+    expect(client.maxInputTokens).toBe(8_000);
+    expect(client.estimateInputTokens(prompt, schema, 300)).toBe(
+      firstCall + repairReserveTokens(300),
+    );
+    // The previous output at ~4 real chars per token, plus the repair message.
+    expect(repairReserveTokens(300)).toBe(400 + 500 + 8);
   });
 });
