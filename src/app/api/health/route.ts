@@ -1,12 +1,4 @@
-import { getRequestId, REQUEST_ID_HEADER } from "@/lib/request-id";
+import { route } from "@/lib/http/route";
 
 // TODO(health): check DB connectivity once the database client exists.
-export function GET(request: Request): Response {
-  const requestId = getRequestId(request.headers);
-  return Response.json(
-    { status: "ok" },
-    {
-      headers: { [REQUEST_ID_HEADER]: requestId, "cache-control": "no-store" },
-    },
-  );
-}
+export const GET = route({ feature: "health" }, async () => ({ status: "ok" }));

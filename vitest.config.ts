@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Keep the root logger quiet; tests that assert on logs inject their own.
+    env: { LOG_LEVEL: "error" },
     include: [
       "src/**/*.test.ts",
       "tests/unit/**/*.test.ts",

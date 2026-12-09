@@ -6,7 +6,12 @@ import {
   UpstreamError,
 } from "@/lib/errors";
 import { createLogger, type LogLevel } from "@/lib/logger";
-import { createLlmClient, type LlmClientDeps } from "./client";
+import type { RequestContext } from "@/lib/http/route";
+import {
+  createLlmClient,
+  type LlmCallContext,
+  type LlmClientDeps,
+} from "./client";
 import {
   completed,
   createMockTransport,
@@ -68,6 +73,10 @@ const transient = (status = 503, retryAfterMs?: number) => ({
     retryAfterMs,
   }),
 });
+
+// Compile-time check: a route handler's ctx can be passed to the client as is.
+const routeCtxFitsLlmCtx = (ctx: RequestContext): LlmCallContext => ctx;
+void routeCtxFitsLlmCtx;
 
 describe("generateStructured", () => {
   it("returns validated data, usage and metadata on the first try", async () => {
