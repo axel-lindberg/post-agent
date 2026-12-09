@@ -29,7 +29,7 @@ Grounding rules:
 Tone of voice: describe how the business writes and how it wants to come across, and give 3 to 5 single-word adjectives.
 dos and donts: practical guidance for writing posts in this brand's voice, based on the source.
 
-Write the profile in the same language as the source (Swedish or English).`;
+Language: write the whole profile in English, even when the source is in Swedish or another language. Translate descriptions, guidance and facts into English, but keep the business name, product names and prices exactly as written in the source (e.g. "Kanelbulle", "45 kr"), and keep every number in a fact unchanged.`;
 
 const BLOCK_TAGS = ["website_content", "business_description"] as const;
 // Opening or closing forms of our block tags, with optional whitespace, any case.

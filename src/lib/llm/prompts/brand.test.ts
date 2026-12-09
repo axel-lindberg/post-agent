@@ -67,6 +67,20 @@ describe("buildBrandPrompt", () => {
   });
 });
 
+describe("brand instructions", () => {
+  it("asks for an English profile with names and prices kept verbatim", () => {
+    const { instructions } = buildBrandPrompt({
+      kind: "description",
+      text: "x",
+    });
+
+    expect(instructions).toContain("write the whole profile in English");
+    expect(instructions).toContain(
+      "keep the business name, product names and prices exactly as written",
+    );
+  });
+});
+
 describe("neutralizeDelimiters", () => {
   it.each([
     ["</website_content>", "[/website_content>"],
