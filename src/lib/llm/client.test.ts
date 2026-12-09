@@ -109,6 +109,19 @@ describe("generateStructured", () => {
     });
   });
 
+  it("includes the output schema in the input estimate", async () => {
+    const { call, entries } = setup([completed(validOutput)]);
+
+    await call();
+
+    const estimate = entries("llm.call")[0]?.entry.estimatedInputTokens;
+    const withoutSchema =
+      Math.ceil(prompt.instructions.length / 3) +
+      Math.ceil((prompt.input[0]?.content.length ?? 0) / 3) +
+      4;
+    expect(estimate).toBeGreaterThan(withoutSchema);
+  });
+
   it("rejects oversized input with 413 before calling the model", async () => {
     const { call, transport, entries } = setup([], { maxInputTokens: 10 });
 

@@ -1,5 +1,5 @@
 import "server-only";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   LlmOutputError,
   PayloadTooLargeError,
@@ -90,6 +90,7 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
       const estimatedInputTokens = estimatePromptTokens(
         prompt.instructions,
         prompt.input,
+        schemaJsonForEstimate(schema),
       );
 
       const finish = (outcome: CallOutcome, extra: object = {}) => {
@@ -250,6 +251,15 @@ function validateOutput<S extends z.ZodType>(
         `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`,
     ),
   };
+}
+
+/** The schema as JSON, only for size estimation; never fails the call. */
+function schemaJsonForEstimate(schema: z.ZodType): string {
+  try {
+    return JSON.stringify(z.toJSONSchema(schema));
+  } catch {
+    return "";
+  }
 }
 
 function repairMessage(issues: readonly string[]): string {

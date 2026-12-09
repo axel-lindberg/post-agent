@@ -11,13 +11,19 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
+/**
+ * Estimated input tokens for a call. `schemaJson` matters: the provider bills
+ * the structured-output JSON schema as input. Measured on a real call: 94
+ * actual input tokens, of which the schema was roughly half.
+ */
 export function estimatePromptTokens(
   instructions: string,
   input: readonly ModelMessage[],
+  schemaJson = "",
 ): number {
   return input.reduce(
     (total, message) =>
       total + estimateTokens(message.content) + PER_MESSAGE_OVERHEAD,
-    estimateTokens(instructions),
+    estimateTokens(instructions) + estimateTokens(schemaJson),
   );
 }
