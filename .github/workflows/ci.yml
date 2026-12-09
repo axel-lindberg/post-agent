@@ -71,9 +71,15 @@ jobs:
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           HAS_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_MODEL: ${{ vars.OPENAI_MODEL != '' }}
         run: |
           if [ "$HAS_KEY" != "true" ]; then
             echo "::warning::OPENAI_API_KEY is not available (fork PR or secret not set); skipping the smoke eval."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$HAS_MODEL" != "true" ]; then
+            echo "::warning::The OPENAI_MODEL repository variable is not set; skipping the smoke eval."
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
