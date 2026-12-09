@@ -6,9 +6,12 @@ tone of voice, do's and don'ts), then drafts a content calendar for Instagram,
 LinkedIn and Facebook in Swedish or English. Every post can be approved, edited
 or regenerated with feedback before it is (mock-)published.
 
-It is a small demo held to production standards: typed, validated, tested,
-observable, token-rate-limited and evaluated. See [`CLAUDE.md`](./CLAUDE.md) for
-the full engineering guide.
+It is a portfolio demo for an AI engineering role. The scope is small on purpose,
+and the effort goes into making an LLM product reliable: structured output
+validated with Zod, grounding (no invented facts), prompt-injection handling,
+and an eval suite with deterministic checks and an LLM judge. It runs locally
+with only an OpenAI API key. See [`CLAUDE.md`](./CLAUDE.md) for the full
+engineering guide.
 
 > **Status:** project foundation only. Env validation, logging, error handling,
 > a health endpoint, CI and the test setup are in place; product features are
@@ -17,8 +20,7 @@ the full engineering guide.
 ## Tech stack
 
 Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS 4 · Zod ·
-OpenAI API · Upstash Redis · Postgres + Drizzle · Vitest · Playwright · GitHub
-Actions · Vercel · pnpm
+OpenAI API · SQLite + Drizzle · Vitest · Playwright · GitHub Actions · pnpm
 
 ## Getting started
 
@@ -31,14 +33,15 @@ Actions · Vercel · pnpm
 
 ```bash
 pnpm install
-cp .env.example .env.local   # then fill in real values
+cp .env.example .env.local   # then set OPENAI_API_KEY and OPENAI_MODEL
 pnpm dev                     # http://localhost:3000
 ```
 
 Every environment variable is documented in [`.env.example`](./.env.example) and
 validated at server start by [`src/lib/env.ts`](./src/lib/env.ts). If anything is
 missing or malformed, the server logs the full list of problems and exits.
-Secret values are never printed. `pnpm build` does not need real secrets.
+Secret values are never printed. Only `OPENAI_API_KEY` and `OPENAI_MODEL` are
+required; everything else has a default. `pnpm build` does not need real secrets.
 
 For end-to-end tests, install Playwright's browser once. On Linux/WSL this also
 needs system libraries, which require sudo:
@@ -80,9 +83,8 @@ src/
     errors.ts     typed errors + mapping to { error: { code, message, requestId } }
     request-id.ts request ID propagation
     llm/          single entry point for model calls (to come)
-    ratelimit/    token-based rate limiter (to come)
     fetch/        SSRF-safe fetching (to come)
-  db/             Drizzle schema and migrations (to come)
+  db/             Drizzle schema and migrations for SQLite (to come)
 evals/            fixtures, checks, LLM judge, results (to come)
 tests/e2e/        Playwright tests
 ```
@@ -95,3 +97,28 @@ tests/e2e/        Playwright tests
 2. **e2e:** Playwright against a production build
 
 Dependabot opens weekly update PRs for npm packages and GitHub Actions.
+
+## Production considerations
+
+Postpilot runs locally and is not deployed, so some things a public deployment
+would need are deliberately left out. This is how they would be done:
+
+- **Token-based rate limiting.** Limit by tokens, not requests, because one
+  request can cost anywhere from 500 to 20,000+ tokens. Before each model call,
+  estimate the cost (input tokens plus the output cap) and atomically reserve it
+  from per-visitor, per-IP and global budgets in Redis using a Lua script.
+  Reject with 429 and `Retry-After` if any budget is short. After the call,
+  refund the difference between the reservation and actual usage. If Redis is
+  down, fail closed on the global budget to protect cost.
+- **Visitor identity.** Give anonymous visitors a signed, `HttpOnly` session
+  cookie to key per-visitor budgets on, with the per-IP budget catching
+  cookie-clearing. Switch to user IDs once there is login.
+- **Database.** Swap SQLite for managed Postgres. Drizzle keeps the schema and
+  queries nearly unchanged.
+- **Hosting.** Preview deployments per PR, with secrets in the platform's
+  secret store.
+
+What the demo does keep is a set of cost guards in the LLM client: an
+output-token cap on every call, an input-size check that rejects oversized
+requests with 413 before calling the model, timeouts, bounded retries, and
+token usage logged on every call.

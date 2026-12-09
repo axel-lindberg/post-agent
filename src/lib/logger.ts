@@ -20,7 +20,7 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 };
 
 // Matched against the key's *suffix* (case/separators ignored) so credentials
-// like `accessToken` or `UPSTASH_REDIS_REST_TOKEN` are hidden while usage
+// like `accessToken` or `GITHUB_TOKEN` are hidden while usage
 // metrics like `inputTokens` / `maxTokens` stay visible.
 const SENSITIVE_KEY_SUFFIX =
   /(authorization|cookies?|apikey|token|secret|password)$/;
@@ -35,7 +35,7 @@ function isSensitiveKey(key: string): boolean {
   );
 }
 
-// `scheme://user:password@host` (e.g. DATABASE_URL): keep the user, hide the password.
+// `scheme://user:password@host` (connection strings in errors): keep the user, hide the password.
 const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:)[^\s/@]*@/gi;
 
 const REDACTED = "[REDACTED]";

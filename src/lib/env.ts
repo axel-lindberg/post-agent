@@ -15,17 +15,10 @@ export const envSchema = z.object({
   OPENAI_MODEL: z.string().min(1),
   LLM_TIMEOUT_MS: positiveInt.default(30_000),
 
-  UPSTASH_REDIS_REST_URL: z.url({ protocol: /^https$/ }),
-  UPSTASH_REDIS_REST_TOKEN: z.string().min(1),
+  // Local SQLite file; created on first migration.
+  DATABASE_PATH: z.string().min(1).default("data/postpilot.db"),
 
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-
-  // Signs the anonymous `sid` cookie. 32+ chars so it can't be brute-forced.
-  SESSION_SECRET: z.string().min(32),
-
-  RATE_LIMIT_SESSION_TOKENS_PER_HOUR: positiveInt.default(50_000),
-  RATE_LIMIT_IP_TOKENS_PER_HOUR: positiveInt.default(150_000),
-  RATE_LIMIT_GLOBAL_TOKENS_PER_DAY: positiveInt.default(2_000_000),
+  // Cost guard: inputs estimated above this are rejected (413) before any model call.
   MAX_INPUT_TOKENS_PER_REQUEST: positiveInt.default(8_000),
 });
 

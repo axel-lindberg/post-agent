@@ -5,10 +5,6 @@ import { EnvValidationError, envSchema, parseEnv } from "./env";
 const validEnv = {
   OPENAI_API_KEY: "sk-test-secret-value",
   OPENAI_MODEL: "test-model",
-  UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
-  UPSTASH_REDIS_REST_TOKEN: "redis-token",
-  DATABASE_URL: "postgresql://user:pw@localhost:5432/postpilot",
-  SESSION_SECRET: "x".repeat(32),
 };
 
 function problemsFor(source: Record<string, string | undefined>): string[] {
@@ -29,28 +25,19 @@ describe("parseEnv", () => {
     expect(env.NODE_ENV).toBe("development");
     expect(env.LOG_LEVEL).toBe("info");
     expect(env.LLM_TIMEOUT_MS).toBe(30_000);
-    expect(env.RATE_LIMIT_SESSION_TOKENS_PER_HOUR).toBe(50_000);
-    expect(env.RATE_LIMIT_IP_TOKENS_PER_HOUR).toBe(150_000);
-    expect(env.RATE_LIMIT_GLOBAL_TOKENS_PER_DAY).toBe(2_000_000);
+    expect(env.DATABASE_PATH).toBe("data/postpilot.db");
     expect(env.MAX_INPUT_TOKENS_PER_REQUEST).toBe(8_000);
   });
 
   it("coerces numeric strings", () => {
-    const env = parseEnv({
-      ...validEnv,
-      RATE_LIMIT_SESSION_TOKENS_PER_HOUR: "1234",
-    });
-    expect(env.RATE_LIMIT_SESSION_TOKENS_PER_HOUR).toBe(1234);
+    const env = parseEnv({ ...validEnv, MAX_INPUT_TOKENS_PER_REQUEST: "1234" });
+    expect(env.MAX_INPUT_TOKENS_PER_REQUEST).toBe(1234);
   });
 
   it("reports every missing required variable at once", () => {
     expect(problemsFor({})).toEqual([
       "OPENAI_API_KEY: required but not set",
       "OPENAI_MODEL: required but not set",
-      "UPSTASH_REDIS_REST_URL: required but not set",
-      "UPSTASH_REDIS_REST_TOKEN: required but not set",
-      "DATABASE_URL: required but not set",
-      "SESSION_SECRET: required but not set",
     ]);
   });
 
@@ -59,16 +46,15 @@ describe("parseEnv", () => {
       "OPENAI_API_KEY: required but not set",
     ]);
     expect(parseEnv({ ...validEnv, LOG_LEVEL: "" }).LOG_LEVEL).toBe("info");
+    expect(parseEnv({ ...validEnv, DATABASE_PATH: "" }).DATABASE_PATH).toBe(
+      "data/postpilot.db",
+    );
   });
 
   it.each([
-    ["UPSTASH_REDIS_REST_URL", "not a url"],
-    ["UPSTASH_REDIS_REST_URL", "http://insecure.upstash.io"],
-    ["DATABASE_URL", "mysql://user:pw@localhost/db"],
-    ["SESSION_SECRET", "too-short"],
     ["LOG_LEVEL", "verbose"],
     ["NODE_ENV", "staging"],
-    ["RATE_LIMIT_GLOBAL_TOKENS_PER_DAY", "-5"],
+    ["MAX_INPUT_TOKENS_PER_REQUEST", "-5"],
     ["MAX_INPUT_TOKENS_PER_REQUEST", "1.5"],
     ["LLM_TIMEOUT_MS", "soon"],
   ])("rejects malformed %s=%s", (name, value) => {
@@ -78,20 +64,19 @@ describe("parseEnv", () => {
   });
 
   it("never echoes variable values in the error", () => {
-    const secret = "postgres-secret-pw";
     let message = "";
     try {
       parseEnv({
         ...validEnv,
-        DATABASE_URL: `mysql://admin:${secret}@db.internal/app`,
-        SESSION_SECRET: "short-secret",
+        LOG_LEVEL: "sk-leaked-level",
+        LLM_TIMEOUT_MS: "sk-leaked-timeout",
       });
     } catch (error) {
       message = error instanceof Error ? error.message : "";
     }
-    expect(message).toContain("DATABASE_URL");
-    expect(message).not.toContain(secret);
-    expect(message).not.toContain("short-secret");
+    expect(message).toContain("LOG_LEVEL");
+    expect(message).toContain("LLM_TIMEOUT_MS");
+    expect(message).not.toContain("sk-leaked");
   });
 });
 
