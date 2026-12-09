@@ -20,23 +20,21 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 };
 
 // Matched against the key's *suffix* (case/separators ignored) so credentials
-// like `accessToken` or `UPSTASH_REDIS_REST_TOKEN` are hidden while usage
+// like `accessToken` or `GITHUB_TOKEN` are hidden while usage
 // metrics like `inputTokens` / `maxTokens` stay visible.
 const SENSITIVE_KEY_SUFFIX =
   /(authorization|cookies?|apikey|token|secret|password)$/;
-// The `sid` session cookie value is a bearer credential.
-const SENSITIVE_EXACT_KEYS = new Set(["sid"]);
 
 function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[-_]/g, "");
-  return (
-    SENSITIVE_EXACT_KEYS.has(normalized) ||
-    SENSITIVE_KEY_SUFFIX.test(normalized)
-  );
+  return SENSITIVE_KEY_SUFFIX.test(normalized);
 }
 
-// `scheme://user:password@host` (e.g. DATABASE_URL): keep the user, hide the password.
+// `scheme://user:password@host` (connection strings in errors): keep the user, hide the password.
 const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:)[^\s/@]*@/gi;
+// OpenAI-style keys (`sk-...`, `sk-proj-...`) that end up inside free text,
+// e.g. a provider error message, where key-name redaction can't see them.
+const OPENAI_KEY_IN_TEXT = /\bsk-[A-Za-z0-9_-]{8,}/g;
 
 const REDACTED = "[REDACTED]";
 const MAX_DEPTH = 5;
@@ -49,7 +47,7 @@ export interface LoggerOptions {
 }
 
 function defaultWrite(line: string, level: LogLevel): void {
-  // console works in both the Node and Edge runtimes, and Vercel collects both streams.
+  // console works in both the Node and Edge runtimes; warn/error go to stderr.
   if (level === "error" || level === "warn") console.error(line);
   else console.log(line);
 }
@@ -119,7 +117,9 @@ function sanitize(
   ancestors: WeakSet<object>,
 ): unknown {
   if (typeof value === "string") {
-    return value.replace(URL_CREDENTIALS, `$1${REDACTED}@`);
+    return value
+      .replace(URL_CREDENTIALS, `$1${REDACTED}@`)
+      .replace(OPENAI_KEY_IN_TEXT, REDACTED);
   }
   if (typeof value === "bigint") return value.toString();
   if (value === null || typeof value !== "object") return value;
@@ -149,7 +149,8 @@ function sanitizeObject(
     return {
       name: value.name,
       message: next(value.message),
-      stack: value.stack,
+      // The stack repeats the message, so it needs the same redaction.
+      stack: next(value.stack),
       ...(value.cause !== undefined && { cause: next(value.cause) }),
     };
   }

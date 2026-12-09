@@ -7,10 +7,6 @@ const PORT = 3100;
 const E2E_ENV = {
   OPENAI_API_KEY: "sk-e2e-placeholder",
   OPENAI_MODEL: "e2e-mock-model",
-  UPSTASH_REDIS_REST_URL: "https://e2e.invalid",
-  UPSTASH_REDIS_REST_TOKEN: "e2e-placeholder",
-  DATABASE_URL: "postgresql://e2e:e2e@localhost:5432/e2e",
-  SESSION_SECRET: "e2e-session-secret-at-least-32-characters",
 };
 
 export default defineConfig({

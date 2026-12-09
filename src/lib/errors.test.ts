@@ -5,7 +5,6 @@ import {
   mapError,
   NotFoundError,
   PayloadTooLargeError,
-  RateLimitError,
   toErrorResponse,
   UpstreamError,
   ValidationError,
@@ -18,7 +17,6 @@ describe("mapError", () => {
     [new ValidationError("Bad input"), 400, "VALIDATION_ERROR"],
     [new NotFoundError("Post not found"), 404, "NOT_FOUND"],
     [new PayloadTooLargeError("Input too large"), 413, "PAYLOAD_TOO_LARGE"],
-    [new RateLimitError("session", 60), 429, "RATE_LIMITED"],
     [new UpstreamError(), 502, "UPSTREAM_ERROR"],
     [new LlmOutputError(), 502, "LLM_OUTPUT_ERROR"],
   ] as const)("maps %o to %i %s", (error, status, code) => {
@@ -45,47 +43,6 @@ describe("mapError", () => {
     const mapped = mapError(new ValidationError("Bad input"), requestId);
     expect(mapped.body.error).not.toHaveProperty("issues");
   });
-
-  it("adds scope, retryAfterSeconds and Retry-After for rate limits", () => {
-    const mapped = mapError(new RateLimitError("ip", 720), requestId);
-
-    expect(mapped.body.error).toMatchObject({
-      code: "RATE_LIMITED",
-      scope: "ip",
-      retryAfterSeconds: 720,
-      message: "Token budget exhausted. Try again in 12 min.",
-    });
-    expect(mapped.headers["retry-after"]).toBe("720");
-  });
-
-  it.each([
-    [30, "30 s"],
-    [60, "1 min"],
-    [61, "2 min"],
-    [3600, "1 h"],
-    [5400, "2 h"],
-  ])("formats a %i s retry as %s", (seconds, text) => {
-    expect(new RateLimitError("global", seconds).message).toContain(text);
-  });
-
-  it.each([
-    [12.4, 13],
-    [0.2, 1],
-    [0, 1],
-    [-5, 1],
-    [Number.NaN, 1],
-  ])(
-    "rounds retryAfterSeconds %d up to a valid Retry-After of %i (regression)",
-    (input, expected) => {
-      const mapped = mapError(new RateLimitError("session", input), requestId);
-
-      expect(mapped.headers["retry-after"]).toBe(String(expected));
-      expect(mapped.body.error.retryAfterSeconds).toBe(expected);
-      expect(mapped.body.error.message).toBe(
-        `Token budget exhausted. Try again in ${expected} s.`,
-      );
-    },
-  );
 
   it("hides upstream detail kept in cause", () => {
     const cause = new Error("provider said: invalid key sk-live-abc");
@@ -123,21 +80,21 @@ describe("mapError", () => {
 describe("toErrorResponse", () => {
   it("builds a JSON Response with status and headers", async () => {
     const response = toErrorResponse(
-      new RateLimitError("session", 90),
+      new ValidationError("Bad input", [
+        { path: "description", message: "Required" },
+      ]),
       requestId,
     );
 
-    expect(response.status).toBe(429);
+    expect(response.status).toBe(400);
     expect(response.headers.get("content-type")).toContain("application/json");
-    expect(response.headers.get("retry-after")).toBe("90");
     expect(response.headers.get("x-request-id")).toBe(requestId);
     expect(await response.json()).toEqual({
       error: {
-        code: "RATE_LIMITED",
-        message: "Token budget exhausted. Try again in 2 min.",
+        code: "VALIDATION_ERROR",
+        message: "Bad input",
         requestId,
-        scope: "session",
-        retryAfterSeconds: 90,
+        issues: [{ path: "description", message: "Required" }],
       },
     });
   });

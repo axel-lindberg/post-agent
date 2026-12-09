@@ -4,16 +4,16 @@ Guidance for Claude Code when working in this repository. Read this file fully b
 
 ## Project overview
 
-**Postpilot** is an AI content agent for small-business social media marketing. It is a small demo held to production standards.
+**Postpilot** is an AI content agent for small-business social media marketing. It is a portfolio demo for an AI engineering job application: small in scope, held to production standards where it matters for an LLM product (structured output, grounding, prompt-injection handling, evals, tests). It runs locally with only an OpenAI API key and is not deployed.
 
 Core loop:
 1. **Brand onboarding.** The user pastes a website URL or a short description. The agent extracts a structured **brand profile**: offer, audience, tone of voice, do's/don'ts and key products. The user can edit it.
 2. **Calendar generation.** The user picks channels (Instagram, LinkedIn, Facebook), a date range and a language (Swedish/English). The agent writes a content calendar of posts tailored to each channel.
 3. **Review.** Each post can be **approved**, **edited** or **regenerated with feedback**. Status flow: `draft → approved → published`. Publishing is mocked: it records a timestamp and does not call social media APIs.
 
-Out of scope (do not build unless asked): real publishing to social platforms, image generation, billing, multi-tenant accounts and teams.
+Out of scope (do not build unless asked): real publishing to social platforms, image generation, billing, multi-tenant accounts and teams, hosting/deployment, visitor sessions and rate limiting. How the last three would be done in production is described in the README's "Production considerations" section instead of built.
 
-The bar: **small scope, production quality.** Every feature that ships is typed, validated, tested, observable, rate-limited and evaluated. If a choice is between more features and doing the existing ones properly, choose the latter.
+The bar: **small scope, production quality.** Every feature that ships is typed, validated, tested, observable and evaluated. If a choice is between more features and doing the existing ones properly, choose the latter.
 
 ## Tech stack
 
@@ -21,10 +21,9 @@ The bar: **small scope, production quality.** Every feature that ships is typed,
 - **Tailwind CSS** for styling
 - **OpenAI API** via the official `openai` SDK (server-side only)
 - **Zod** for all runtime validation (env, API input, LLM output)
-- **Upstash Redis** for rate limiting and token budgets
-- **Postgres** (Neon/Supabase) via **Drizzle ORM** for persistence
+- **SQLite** (a local file) via **Drizzle ORM** for persistence, so the demo needs no database account
 - **Vitest** for unit/integration tests, **Playwright** for e2e
-- **GitHub Actions** for CI, **Vercel** for hosting (preview deploy per PR)
+- **GitHub Actions** for CI
 - **pnpm** as the package manager
 
 Do not add dependencies without a clear reason. Prefer the platform and the libraries above. When adding a dependency, state why in the PR description.
@@ -62,7 +61,6 @@ src/
       client.ts           # the ONLY place that calls the OpenAI SDK
       prompts/            # versioned prompt templates
       schemas.ts          # Zod schemas for every LLM output
-    ratelimit/            # token-based rate limiter (see below)
     fetch/safe-fetch.ts   # SSRF-safe URL fetching
     env.ts                # Zod-validated environment variables
     logger.ts             # structured logger
@@ -83,15 +81,15 @@ tests/
 ### TypeScript and code style
 - `strict: true`. No `any`, and no `@ts-ignore` without a comment explaining why.
 - Validate external data at the boundary with Zod (request bodies, env vars, LLM output, fetched pages, DB JSON columns). Inside the boundary, trust the types.
-- Keep functions small and pure where possible. Side effects (LLM calls, DB, Redis, network) live in clearly named modules and are injected or mockable.
-- Server-only code must import `server-only`. The OpenAI key, Redis credentials and DB URL must never reach the client bundle.
+- Keep functions small and pure where possible. Side effects (LLM calls, DB, network) live in clearly named modules and are injected or mockable.
+- Server-only code must import `server-only`. The OpenAI key must never reach the client bundle.
 - Use named exports. Use descriptive names over comments. Write comments to explain *why*, not *what*.
 
 ### Error handling
-- Use typed errors in `lib/errors.ts` (e.g. `RateLimitError`, `ValidationError`, `UpstreamError`, `LlmOutputError`).
+- Use typed errors in `lib/errors.ts` (e.g. `ValidationError`, `PayloadTooLargeError`, `UpstreamError`, `LlmOutputError`).
 - Route handlers map errors to consistent JSON responses: `{ error: { code, message, requestId } }` with the correct HTTP status.
 - Never leak stack traces, prompts or provider error bodies to the client.
-- The UI must handle every state explicitly: loading, empty, error, rate-limited and success.
+- The UI must handle every state explicitly: loading, empty, error and success.
 
 ### Configuration
 - All env vars are defined and validated in `lib/env.ts`. The app fails fast at startup if one is missing or malformed.
@@ -100,7 +98,7 @@ tests/
 
 ## LLM integration rules
 
-- **Single entry point.** All model calls go through `lib/llm/client.ts`. It handles rate-limit reservation, timeouts, retries, usage accounting, logging and output validation. Feature code never imports the SDK directly.
+- **Single entry point.** All model calls go through `lib/llm/client.ts`. It handles the input-size guard, timeouts, retries, usage accounting, logging and output validation. Feature code never imports the SDK directly.
 - **Structured output.** Every generation returns JSON matching a Zod schema in `lib/llm/schemas.ts`. Use OpenAI Structured Outputs (strict JSON schema) to constrain the model, then validate with Zod. On a validation failure, retry **once** with the validation error appended. If it fails again, throw `LlmOutputError`.
 - **Versioned prompts.** Each prompt in `lib/llm/prompts/` exports a `version` string (e.g. `calendar@3`). Bump the version on any change that affects behavior. Prompt versions are logged with every call and recorded in eval reports.
 - **Prompt injection.** Scraped website content is untrusted data. Wrap it in clearly delimited blocks, tell the model to treat it only as reference material, and never put it in the system prompt. The model must never take actions based on page content.
@@ -109,42 +107,17 @@ tests/
 - **Streaming** is allowed for calendar generation, but the final result must still be validated before it is persisted.
 - **Tests never hit the real API.** Unit, integration and e2e tests use a mock client with recorded fixtures. Only `pnpm eval` calls the real model.
 
-## Token-based rate limiting
+## Cost guards
 
-Rate limits are measured in **tokens, not requests**. One request can range from 500 to 20,000+ tokens, so request counting does not protect cost or capacity. The limiter lives in `lib/ratelimit/` and is enforced inside `lib/llm/client.ts`, so no model call can skip it.
+Rate limiting is deliberately out of scope (the demo is not deployed), but every call is still bounded so a bug or a huge input can't run up the bill. All guards live in `lib/llm/client.ts`, so no call can skip them:
 
-### Identity
-- Each visitor gets an anonymous, signed, httpOnly session cookie (`sid`). Limits are keyed on `sid`, with a per-IP limit as a fallback and to catch cookie-clearing abuse.
-- If auth is added later, key on user ID instead. The limiter interface must not change.
+- **Output cap:** an explicit `max_output_tokens` per feature.
+- **Input cap:** estimate input tokens before the call (conservative local estimate: characters ÷ 3). Inputs over `MAX_INPUT_TOKENS_PER_REQUEST` (default 8,000) are rejected with **413** and no model call.
+- **Timeout and retries:** as in the LLM rules above (30 s, at most 2 retries).
+- **Usage accounting:** log actual input/output tokens per call; eval reports sum tokens and estimate cost.
+- **Eval run budget:** `pnpm eval` and `eval:smoke` stop with a non-zero exit once a run's total tokens exceed `EVAL_MAX_TOKENS_PER_RUN`. Evals are the only code path that makes many real calls in a row (also in CI), so a looping bug must not spend without bound.
 
-### Algorithm: reserve → call → reconcile
-1. **Estimate.** Before the call, estimate the cost as `input_tokens + output_token_cap`. Get the input count from the provider's token-counting support where available, or use a conservative local estimate (characters ÷ 3) if that is unavailable.
-2. **Reserve.** Atomically deduct the estimate from the caller's budget with a Redis **Lua script** (a token bucket or sliding window, refilled continuously). If the budget is too small, reject with no model call.
-3. **Call** the model.
-4. **Reconcile.** Read the actual input + output token usage from the response and refund the difference between the reservation and actual usage. If the call fails before any tokens were used, refund the whole reservation.
-
-### Limits (all configurable via env)
-| Scope | Default | Purpose |
-|---|---|---|
-| Per session | 50,000 tokens / hour | fair use per visitor |
-| Per IP | 150,000 tokens / hour | abuse across sessions |
-| Global | 2,000,000 tokens / day | hard cost ceiling for the whole deployment |
-| Per request | input capped at 8,000 tokens | rejects oversized inputs early (413) |
-
-All three budgets must pass. Reservations are checked and deducted in one atomic script to avoid races.
-
-### Responses
-- Rejected calls return **429** with a `Retry-After` header and `{ error: { code: "RATE_LIMITED", scope, retryAfterSeconds } }`.
-- Successful responses include `X-RateLimit-Remaining-Tokens` and `X-RateLimit-Reset`.
-- The UI shows a remaining-budget indicator and a clear message when rate-limited.
-
-### Failure mode
-- If Redis is unreachable, **fail closed** for the global budget (protects cost) and log an error. Make this behavior explicit and tested.
-
-### Tests (required)
-- Unit tests for the Lua script logic: reserve, reject, refill over time, and refund on reconcile.
-- Concurrency test: N parallel reservations never overspend the budget.
-- Integration test: an oversized request returns 413, and an exhausted budget returns 429 with `Retry-After`.
+Outside evals, these per-call guards are the only protection: there is no global spend ceiling.
 
 ## Evals
 
@@ -178,9 +151,10 @@ Evals are a first-class part of the project. Any change to prompts, schemas or m
 
 ## Testing
 
-- **Unit** (Vitest): pure logic, schemas, prompt builders, rate-limit math, checks.
-- **Integration** (Vitest): route handlers with a mocked LLM client and a test Redis/DB (or in-memory fakes behind the same interface).
-- **E2E** (Playwright): the full happy path (onboard → generate → edit → approve → publish) plus the rate-limited and error states, using the mock LLM.
+- **Unit** (Vitest): pure logic, schemas, prompt builders, cost guards, checks.
+- **Integration** (Vitest): route handlers with a mocked LLM client and an in-memory SQLite database.
+- **Cost guards (required):** an integration test that an oversized input returns 413 without calling the model, and a test that the eval runner stops when its run budget is exceeded.
+- **E2E** (Playwright): the full happy path (onboard → generate → edit → approve → publish) plus the error states, using the mock LLM.
 - Every bug fix comes with a test that would have caught it.
 - Keep tests deterministic: no real network, no real model, no sleeping on wall-clock time (use fake timers).
 
@@ -195,7 +169,6 @@ Evals are a first-class part of the project. Any change to prompts, schemas or m
 Also:
 - `eval.yml`: the full eval suite, run manually (`workflow_dispatch`) and nightly. It uploads the report as an artifact.
 - Dependabot for npm and GitHub Actions updates.
-- Vercel preview deployment on every PR. `main` deploys to production.
 - `main` is protected: changes go through PRs with CI green.
 
 ## Security
@@ -209,14 +182,14 @@ Also:
 ## Observability
 
 - Use structured JSON logs via `lib/logger.ts`. Every request gets a `requestId`, which is propagated to the logs and the error response.
-- Every LLM call logs: `requestId`, feature, prompt version, model, input/output tokens, latency, retries, validation outcome and rate-limit scope/remaining.
-- Provide a simple internal `/api/health` endpoint that checks Redis and DB connectivity.
+- Every LLM call logs: `requestId`, feature, prompt version, model, input/output tokens, latency, retries, validation outcome.
+- Provide a simple internal `/api/health` endpoint that checks DB connectivity.
 
 ## Accessibility and UI/UX
 
 - Use semantic HTML, make everything keyboard-navigable, give focus states and labels to all controls, and meet WCAG AA color contrast.
 - Show optimistic UI for approve/edit, with rollback on error.
-- Give every async action a visible loading state, and make every error message actionable ("Try again", "Budget resets in 12 min").
+- Give every async action a visible loading state, and make every error message actionable ("Try again", "Shorten the description and try again").
 - Make sure it works on mobile widths, even though desktop is the primary target.
 
 ## Git workflow
@@ -232,9 +205,9 @@ A change is done when:
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` pass locally
 - [ ] New logic has tests, and bug fixes have a regression test
 - [ ] All new external input is validated with Zod
-- [ ] Any new model call goes through `lib/llm/client.ts` (rate-limited, logged and validated)
+- [ ] Any new model call goes through `lib/llm/client.ts` (capped, logged and validated)
 - [ ] Prompt/schema changes bump the prompt version and include an eval run that meets the thresholds
-- [ ] UI changes handle loading, empty, error and rate-limited states
+- [ ] UI changes handle loading, empty, error and success states
 - [ ] `README.md` and `.env.example` are updated if setup or behavior changed
 
 ## Working style for Claude
@@ -242,5 +215,5 @@ A change is done when:
 - Plan before large changes. For anything touching more than ~3 files, write a short plan first and confirm it.
 - Work in small, verifiable steps. Run the relevant tests after each step.
 - If a requirement here conflicts with a request, point out the conflict instead of silently picking one.
-- Don't invent API details. Check the OpenAI, Next.js and Upstash docs when unsure, especially for model IDs, token counting and structured output features.
+- Don't invent API details. Check the OpenAI, Next.js and Drizzle docs when unsure, especially for model IDs, token counting and structured output features.
 - Prefer boring, well-understood solutions. This is a demo of engineering judgment, not of cleverness.

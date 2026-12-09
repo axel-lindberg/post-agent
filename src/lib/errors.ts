@@ -2,12 +2,9 @@ export type ErrorCode =
   | "VALIDATION_ERROR"
   | "NOT_FOUND"
   | "PAYLOAD_TOO_LARGE"
-  | "RATE_LIMITED"
   | "UPSTREAM_ERROR"
   | "LLM_OUTPUT_ERROR"
   | "INTERNAL_ERROR";
-
-export type RateLimitScope = "session" | "ip" | "global";
 
 export interface FieldIssue {
   path: string;
@@ -51,29 +48,7 @@ export class PayloadTooLargeError extends AppError {
   readonly status = 413;
 }
 
-export class RateLimitError extends AppError {
-  readonly code = "RATE_LIMITED";
-  readonly status = 429;
-
-  /** Whole seconds, at least 1: Retry-After only accepts a non-negative integer. */
-  readonly retryAfterSeconds: number;
-
-  constructor(
-    readonly scope: RateLimitScope,
-    retryAfterSeconds: number,
-  ) {
-    // Token-bucket refill math yields fractions; round up so clients never retry early.
-    const wholeSeconds = Number.isFinite(retryAfterSeconds)
-      ? Math.max(1, Math.ceil(retryAfterSeconds))
-      : 1;
-    super(
-      `Token budget exhausted. Try again in ${formatDuration(wholeSeconds)}.`,
-    );
-    this.retryAfterSeconds = wholeSeconds;
-  }
-}
-
-/** A dependency (LLM provider, fetched site, Redis, DB) failed. Detail goes in `cause`. */
+/** A dependency (LLM provider, fetched site, DB) failed. Detail goes in `cause`. */
 export class UpstreamError extends AppError {
   readonly code = "UPSTREAM_ERROR";
   readonly status = 502;
@@ -99,8 +74,6 @@ export interface ErrorBody {
     message: string;
     requestId: string;
     issues?: readonly FieldIssue[];
-    scope?: RateLimitScope;
-    retryAfterSeconds?: number;
   };
 }
 
@@ -142,23 +115,10 @@ export function mapError(error: unknown, requestId: string): MappedError {
   if (error instanceof ValidationError && error.issues.length > 0) {
     body.error.issues = error.issues;
   }
-  if (error instanceof RateLimitError) {
-    body.error.scope = error.scope;
-    body.error.retryAfterSeconds = error.retryAfterSeconds;
-    headers["retry-after"] = String(error.retryAfterSeconds);
-  }
-
   return { status: error.status, headers, body };
 }
 
 export function toErrorResponse(error: unknown, requestId: string): Response {
   const { status, headers, body } = mapError(error, requestId);
   return Response.json(body, { status, headers });
-}
-
-function formatDuration(totalSeconds: number): string {
-  if (totalSeconds < 60) return `${totalSeconds} s`;
-  const minutes = Math.ceil(totalSeconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.ceil(minutes / 60)} h`;
 }
