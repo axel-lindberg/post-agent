@@ -1,11 +1,16 @@
-import { createBrandExtractor } from "@/features/brand/extract-brand";
-import { htmlToText } from "@/lib/fetch/html-to-text";
+import {
+  brandSourceInputSchema,
+  createBrandExtractor,
+  type BrandSourceInput,
+} from "@/features/brand/extract-brand";
 import type { SafeFetch } from "@/lib/fetch/safe-fetch";
 import { createLlmClient } from "@/lib/llm/client";
 import { BRAND_PROMPT_VERSION } from "@/lib/llm/prompts/brand";
 import type { BrandProfile } from "@/lib/llm/schemas";
+import { completed, createMockTransport } from "@/lib/llm/mock-transport";
 import type { ModelTransport, TokenUsage } from "@/lib/llm/transport";
-import type { Logger } from "@/lib/logger";
+import { envSchema } from "@/lib/env";
+import { createLogger, type Logger } from "@/lib/logger";
 import {
   BRAND_CHECKS,
   runBrandChecks,
@@ -101,8 +106,17 @@ export async function runBrandEval(
     options.transport,
     options.maxRunTokens,
   );
+  // Grounding is checked against exactly what the model was shown: the
+  // trimmed, neutralised source the extractor built, not the raw fixture.
+  let modelInput = "";
+  const recording: ModelTransport = {
+    send(request, sendOptions) {
+      modelInput = request.input[0]?.content ?? "";
+      return transport.send(request, sendOptions);
+    },
+  };
   const llm = createLlmClient({
-    transport,
+    transport: recording,
     model: options.model,
     timeoutMs: options.timeoutMs,
     maxInputTokens: options.maxInputTokens,
@@ -121,14 +135,13 @@ export async function runBrandEval(
     const started = now();
     let profile: BrandProfile | null = null;
     let error: string | null = null;
+    modelInput = "";
 
     try {
-      const result = await extract(
-        fixture.source.kind === "website"
-          ? { kind: "url", url: fixture.source.url }
-          : { kind: "text", text: fixture.sourceContent },
-        { requestId: `eval-${fixture.id}`, logger: options.logger },
-      );
+      const result = await extract(fixtureInput(fixture), {
+        requestId: `eval-${fixture.id}`,
+        logger: options.logger,
+      });
       profile = result.profile;
     } catch (thrown) {
       if (thrown instanceof BudgetExceededError) {
@@ -149,7 +162,7 @@ export async function runBrandEval(
         inputTokens: after.inputTokens - before.inputTokens,
         outputTokens: after.outputTokens - before.outputTokens,
       },
-      checks: runBrandChecks(fixture, profile, modelVisibleText(fixture)),
+      checks: runBrandChecks(fixture, profile, modelInput),
       profile,
     };
     results.push(result);
@@ -177,13 +190,44 @@ function fixturePage(fixture: BrandFixture): SafeFetch {
   });
 }
 
-/** The source as the model sees it: what grounding is checked against. */
-export function modelVisibleText(fixture: BrandFixture): string {
-  if (fixture.source.kind === "description") return fixture.sourceContent;
-  const page = htmlToText(fixture.sourceContent);
-  return [page.title, page.description, page.text]
-    .filter((part) => part !== null)
-    .join("\n");
+/**
+ * The request body the endpoint would accept for this fixture, parsed with the
+ * endpoint's own schema so descriptions are trimmed and length-checked the
+ * same way.
+ */
+export function fixtureInput(fixture: BrandFixture): BrandSourceInput {
+  return brandSourceInputSchema.parse(
+    fixture.source.kind === "website"
+      ? { kind: "url", url: fixture.source.url }
+      : { kind: "text", text: fixture.sourceContent },
+  );
+}
+
+// The app's default, read from the env schema so the two can't drift.
+const DEFAULT_MAX_INPUT_TOKENS =
+  envSchema.shape.MAX_INPUT_TOKENS_PER_REQUEST.parse(undefined);
+
+/**
+ * The source text the model would be shown for this fixture, without a real
+ * call: the extractor runs against a stub model that returns the gold
+ * profile. Fixture tests check gold profiles and canaries against it.
+ */
+export async function modelInputFor(fixture: BrandFixture): Promise<string> {
+  const transport = createMockTransport([completed(fixture.goldProfile)]);
+  const extract = createBrandExtractor({
+    fetchPage: fixturePage(fixture),
+    llm: createLlmClient({
+      transport,
+      model: "stub",
+      timeoutMs: 30_000,
+      maxInputTokens: DEFAULT_MAX_INPUT_TOKENS,
+    }),
+  });
+  await extract(fixtureInput(fixture), {
+    requestId: `fixture-${fixture.id}`,
+    logger: createLogger({ level: "error", write: () => {} }),
+  });
+  return transport.requests[0]?.input[0]?.content ?? "";
 }
 
 function describeError(error: unknown): string {

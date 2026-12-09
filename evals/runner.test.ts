@@ -4,10 +4,12 @@ import {
   createMockTransport,
   type MockStep,
 } from "@/lib/llm/mock-transport";
+import { MAX_DESCRIPTION_CHARS } from "@/features/brand/extract-brand";
+import type { BrandProfile } from "@/lib/llm/schemas";
 import { createLogger } from "@/lib/logger";
 import { loadBrandFixtures, type BrandFixture } from "./fixtures/load";
 import { reportToMarkdown } from "./lib/report";
-import { runBrandEval, type RunBrandEvalOptions } from "./runner";
+import { fixtureInput, runBrandEval, type RunBrandEvalOptions } from "./runner";
 
 let fixtures: BrandFixture[];
 beforeAll(async () => {
@@ -103,5 +105,57 @@ describe("runBrandEval", () => {
     expect(reportToMarkdown(result)).toContain(
       `**${first.id}**: extraction failed`,
     );
+  });
+
+  it("checks grounding against the trimmed text the model saw, not the whole page", async () => {
+    const website = fixtures.find((f) => f.source.kind === "website")!;
+    const filler = "<p>We love good service and calm mornings.</p>".repeat(
+      1_000,
+    );
+    const longPage: BrandFixture = {
+      ...website,
+      sourceContent: website.sourceContent.replace(
+        "</body>",
+        `${filler}<p>Founded in 1987.</p></body>`,
+      ),
+    };
+    const invented: BrandProfile = {
+      ...website.goldProfile,
+      facts: [...website.goldProfile.facts, "Founded in 1987"],
+    };
+    const { report, transport } = run([completed(invented, usage)], {
+      fixtures: [longPage],
+    });
+    const result = await report;
+
+    expect(transport.requests[0]!.input[0]!.content).not.toContain("1987");
+    const grounding = result.fixtures[0]!.checks.find(
+      (c) => c.check === "grounding",
+    )!;
+    expect(grounding.pass).toBe(false);
+    expect(grounding.problems).toContain(
+      'number 1987 is not in the source: "Founded in 1987"',
+    );
+  });
+
+  it("validates description fixtures with the endpoint's input schema", async () => {
+    const description = fixtures.find((f) => f.source.kind === "description")!;
+    const tooLong: BrandFixture = {
+      ...description,
+      sourceContent: "a ".repeat(MAX_DESCRIPTION_CHARS),
+    };
+    const { report, transport } = run([], { fixtures: [tooLong] });
+    const result = await report;
+
+    expect(transport.requests).toHaveLength(0);
+    expect(result.fixtures[0]!.error).toMatch(/ZodError/);
+    expect(result.passed).toBe(false);
+  });
+
+  it("sends descriptions trimmed, as the endpoint does", () => {
+    const description = fixtures.find((f) => f.source.kind === "description")!;
+    expect(
+      fixtureInput({ ...description, sourceContent: "  Hello there.\n\n" }),
+    ).toEqual({ kind: "text", text: "Hello there." });
   });
 });

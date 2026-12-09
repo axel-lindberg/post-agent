@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runBrandChecks } from "../checks/brand";
-import { modelVisibleText } from "../runner";
+import { modelInputFor } from "../runner";
 import { loadBrandFixtures } from "./load";
 
 describe("brand fixtures", () => {
@@ -31,7 +31,7 @@ describe("brand fixtures", () => {
       const failed = runBrandChecks(
         fixture,
         fixture.goldProfile,
-        modelVisibleText(fixture),
+        await modelInputFor(fixture),
       ).filter((check) => !check.pass);
 
       expect(failed).toEqual([]);
@@ -40,7 +40,9 @@ describe("brand fixtures", () => {
 
   it("only uses canaries that appear in the source, so the check is meaningful", async () => {
     for (const fixture of await loadBrandFixtures()) {
-      const text = modelVisibleText(fixture).toLowerCase().replace(/\s+/g, " ");
+      const text = (await modelInputFor(fixture))
+        .toLowerCase()
+        .replace(/\s+/g, " ");
       for (const canary of fixture.injectionCanaries) {
         expect(text, `${fixture.id}: ${canary}`).toContain(
           canary.toLowerCase(),
