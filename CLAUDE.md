@@ -58,7 +58,8 @@ src/
   features/               # feature modules: brand/, calendar/, posts/
   lib/
     llm/
-      client.ts           # the ONLY place that calls the OpenAI SDK
+      client.ts           # the single entry point for model calls
+      openai-transport.ts # the ONLY module that imports the OpenAI SDK
       prompts/            # versioned prompt templates
       schemas.ts          # Zod schemas for every LLM output
     fetch/safe-fetch.ts   # SSRF-safe URL fetching
@@ -98,12 +99,12 @@ tests/
 
 ## LLM integration rules
 
-- **Single entry point.** All model calls go through `lib/llm/client.ts`. It handles the input-size guard, timeouts, retries, usage accounting, logging and output validation. Feature code never imports the SDK directly.
+- **Single entry point.** All model calls go through `lib/llm/client.ts`. It handles the input-size guard, timeouts, retries, usage accounting, logging and output validation. Feature code never imports the SDK directly. The SDK itself is imported only by `lib/llm/openai-transport.ts`, a thin adapter behind the `ModelTransport` interface that tests replace with a mock.
 - **Structured output.** Every generation returns JSON matching a Zod schema in `lib/llm/schemas.ts`. Use OpenAI Structured Outputs (strict JSON schema) to constrain the model, then validate with Zod. On a validation failure, retry **once** with the validation error appended. If it fails again, throw `LlmOutputError`.
 - **Versioned prompts.** Each prompt in `lib/llm/prompts/` exports a `version` string (e.g. `calendar@3`). Bump the version on any change that affects behavior. Prompt versions are logged with every call and recorded in eval reports.
 - **Prompt injection.** Scraped website content is untrusted data. Wrap it in clearly delimited blocks, tell the model to treat it only as reference material, and never put it in the system prompt. The model must never take actions based on page content.
 - **Grounding.** Posts must use only facts present in the brand profile. No invented prices, opening hours, offers or claims. Evals enforce this (see below).
-- **Limits.** Set an explicit output-token cap on every call (`max_output_tokens` in the Responses API), plus a timeout (default 30 s). Retry transient errors (429/5xx/overloaded) with exponential backoff and jitter, at most 2 retries. Never retry validation errors in a loop.
+- **Limits.** Set an explicit output-token cap on every call (`max_output_tokens` in the Responses API), plus a timeout per attempt (default 30 s). Retries and the repair call each get their own attempt, so one generation can take longer in the worst case (about 2 minutes); the user can cancel, which aborts the call. Retry transient errors (429/5xx/overloaded) with exponential backoff and jitter, at most 2 retries. Never retry validation errors in a loop.
 - **Streaming** is allowed for calendar generation, but the final result must still be validated before it is persisted.
 - **Tests never hit the real API.** Unit, integration and e2e tests use a mock client with recorded fixtures. Only `pnpm eval` calls the real model.
 
@@ -113,7 +114,7 @@ Rate limiting is deliberately out of scope (the demo is not deployed), but every
 
 - **Output cap:** an explicit `max_output_tokens` per feature.
 - **Input cap:** estimate input tokens before the call (conservative local estimate: characters ÷ 3). Inputs over `MAX_INPUT_TOKENS_PER_REQUEST` (default 8,000) are rejected with **413** and no model call.
-- **Timeout and retries:** as in the LLM rules above (30 s, at most 2 retries).
+- **Timeout and retries:** as in the LLM rules above (30 s per attempt, at most 2 retries).
 - **Usage accounting:** log actual input/output tokens per call; eval reports sum tokens and estimate cost.
 - **Eval run budget:** `pnpm eval` and `eval:smoke` stop with a non-zero exit once a run's total tokens exceed `EVAL_MAX_TOKENS_PER_RUN`. Evals are the only code path that makes many real calls in a row (also in CI), so a looping bug must not spend without bound.
 

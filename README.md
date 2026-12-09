@@ -83,7 +83,7 @@ src/
     errors.ts     typed errors + mapping to { error: { code, message, requestId } }
     request-id.ts request ID propagation
     http/         route() wrapper: request IDs, body limits, Zod validation, error mapping, logging
-    llm/          single entry point for model calls (to come)
+    llm/          LLM client: structured output, repair, retries, cost guards, usage logs
     fetch/        SSRF-safe fetching (to come)
   db/             Drizzle schema and migrations for SQLite (to come)
 evals/            fixtures, checks, LLM judge, results (to come)
