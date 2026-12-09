@@ -33,7 +33,7 @@ function setup(steps: MockStep[], overrides: Partial<LlmClientDeps> = {}) {
   const logger = createLogger({
     level: "debug",
     write: (line, level) => lines.push({ level, entry: JSON.parse(line) }),
-  }).child({ requestId: "req-test-1" });
+  });
   const transport = createMockTransport(steps);
   const sleep = vi.fn(async (_ms: number, _signal?: AbortSignal) => {});
   let clock = 0;
@@ -54,7 +54,7 @@ function setup(steps: MockStep[], overrides: Partial<LlmClientDeps> = {}) {
       schema,
       schemaName: "post",
       maxOutputTokens: 500,
-      ctx: { logger, signal },
+      ctx: { requestId: "req-test-1", logger, signal },
     });
   const entries = (msg: string) =>
     lines.filter((line) => line.entry.msg === msg);
@@ -191,17 +191,46 @@ describe("generateStructured", () => {
       });
     });
 
-    it.each([
-      [
-        "a 400",
-        new TransportError("bad request", { retryable: false, status: 400 }),
-      ],
-      ["an unknown error", new Error("boom")],
-    ])("does not retry %s", async (_label, error) => {
-      const { call, transport } = setup([{ throw: error }]);
+    it("does not retry a 400", async () => {
+      const { call, transport } = setup([
+        {
+          throw: new TransportError("bad request", {
+            retryable: false,
+            status: 400,
+          }),
+        },
+      ]);
 
       await expect(call()).rejects.toBeInstanceOf(UpstreamError);
       expect(transport.requests).toHaveLength(1);
+    });
+
+    it("counts tokens billed by a failed provider response", async () => {
+      const { call, entries } = setup([
+        {
+          throw: new TransportError("Model response failed: server_error", {
+            retryable: false,
+            usage: { inputTokens: 3_000, outputTokens: 12 },
+          }),
+        },
+      ]);
+
+      await expect(call()).rejects.toBeInstanceOf(UpstreamError);
+      expect(entries("llm.call")[0]?.entry).toMatchObject({
+        outcome: "upstream_error",
+        inputTokens: 3_000,
+        outputTokens: 12,
+      });
+    });
+
+    it("does not blame the provider for our own bugs", async () => {
+      // e.g. a schema strict mode rejects, thrown before any request is sent
+      const bug = new Error("uses .optional() without .nullable()");
+      const { call, transport, entries } = setup([{ throw: bug }]);
+
+      await expect(call()).rejects.toBe(bug);
+      expect(transport.requests).toHaveLength(1);
+      expect(entries("llm.call")[0]?.entry.outcome).toBe("internal_error");
     });
   });
 
@@ -246,6 +275,21 @@ describe("generateStructured", () => {
       expect(transport.requests[1]?.input[2]?.content).toContain(
         "not valid JSON",
       );
+    });
+
+    it("skips the repair when resending the output would exceed the input cap", async () => {
+      const longInvalid = { headline: "", hashtags: ["x".repeat(3_000)] };
+      const { call, transport, entries } = setup([completed(longInvalid)], {
+        maxInputTokens: 600,
+      });
+
+      await expect(call()).rejects.toBeInstanceOf(LlmOutputError);
+      expect(transport.requests).toHaveLength(1);
+      expect(entries("llm.repair")).toHaveLength(0);
+      expect(entries("llm.call")[0]?.entry).toMatchObject({
+        outcome: "failed",
+        repairSkipped: "input_too_large",
+      });
     });
 
     it("throws LlmOutputError when the repair also fails, without a third call", async () => {
@@ -340,6 +384,28 @@ describe("generateStructured", () => {
       expect(seen?.signal).toBe(controller.signal);
       expect(seen?.timeoutMs).toBe(30_000);
     });
+  });
+
+  it("puts the request id on every LLM log line", async () => {
+    const { call, lines } = setup([
+      transient(),
+      completed({ headline: "" }),
+      completed(validOutput),
+    ]);
+
+    await call();
+
+    const llmLines = lines.filter((l) =>
+      String(l.entry.msg).startsWith("llm."),
+    );
+    expect(llmLines.map((l) => l.entry.msg)).toEqual([
+      "llm.retry",
+      "llm.repair",
+      "llm.call",
+    ]);
+    for (const line of llmLines) {
+      expect(line.entry.requestId).toBe("req-test-1");
+    }
   });
 
   it("never logs prompt content or model output", async () => {

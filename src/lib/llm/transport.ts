@@ -46,6 +46,8 @@ export class TransportError extends Error {
   readonly retryable: boolean;
   readonly status: number | undefined;
   readonly retryAfterMs: number | undefined;
+  /** Tokens the provider billed before failing, so accounting stays complete. */
+  readonly usage: TokenUsage | undefined;
 
   constructor(
     message: string,
@@ -53,6 +55,7 @@ export class TransportError extends Error {
       retryable: boolean;
       status?: number;
       retryAfterMs?: number;
+      usage?: TokenUsage;
       cause?: unknown;
     },
   ) {
@@ -60,5 +63,6 @@ export class TransportError extends Error {
     this.retryable = options.retryable;
     this.status = options.status;
     this.retryAfterMs = options.retryAfterMs;
+    this.usage = options.usage;
   }
 }

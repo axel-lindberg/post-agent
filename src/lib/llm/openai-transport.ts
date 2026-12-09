@@ -19,6 +19,9 @@ export function createOpenAiTransport(options: {
 
   return {
     async send(request, { signal, timeoutMs }) {
+      // Outside the try: a schema strict mode can't express is our bug, not a
+      // provider failure, and must not be reported as one.
+      const format = toTextFormat(request.schema, request.schemaName);
       try {
         const response = await client.responses.create(
           {
@@ -26,7 +29,7 @@ export function createOpenAiTransport(options: {
             instructions: request.instructions,
             input: request.input.map((message) => ({ ...message })),
             max_output_tokens: request.maxOutputTokens,
-            text: { format: toTextFormat(request.schema, request.schemaName) },
+            text: { format },
             // Don't keep user content on OpenAI's side; we never reuse responses.
             store: false,
           },
@@ -61,11 +64,17 @@ export function toModelResponse(response: OpenAiResponse): ModelResponse {
       usage,
     };
   }
-  if (response.status === "failed") {
-    throw new TransportError(
-      `Model response failed: ${response.error?.code ?? "unknown"}`,
-      { retryable: false },
-    );
+  // Anything but a finished response (failed, cancelled, queued, in_progress)
+  // has no usable output; don't let it reach validation and a paid repair.
+  if (response.status !== undefined && response.status !== "completed") {
+    const detail =
+      response.status === "failed"
+        ? `: ${response.error?.code ?? "unknown"}`
+        : "";
+    throw new TransportError(`Model response ${response.status}${detail}`, {
+      retryable: false,
+      usage,
+    });
   }
 
   const refused = response.output.some(

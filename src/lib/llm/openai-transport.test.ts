@@ -3,6 +3,7 @@ import type { Response as OpenAiResponse } from "openai/resources/responses/resp
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
+  createOpenAiTransport,
   parseRetryAfter,
   toModelResponse,
   toTextFormat,
@@ -71,20 +72,34 @@ describe("toModelResponse", () => {
     });
   });
 
-  it("throws a non-retryable error for a failed response", () => {
-    expect(() =>
-      toModelResponse(
-        response({
-          status: "failed",
-          error: { code: "server_error", message: "x" },
-        } as Partial<OpenAiResponse>),
-      ),
-    ).toThrow(
-      expect.objectContaining({
-        name: "TransportError",
-        retryable: false,
-      }),
-    );
+  it.each(["failed", "cancelled", "queued", "in_progress"] as const)(
+    "throws a non-retryable error carrying usage for status %s",
+    (status) => {
+      expect(() =>
+        toModelResponse(
+          response({
+            status,
+            output_text: "",
+            error:
+              status === "failed"
+                ? { code: "server_error", message: "x" }
+                : null,
+          } as Partial<OpenAiResponse>),
+        ),
+      ).toThrow(
+        expect.objectContaining({
+          name: "TransportError",
+          retryable: false,
+          usage: { inputTokens: 120, outputTokens: 40 },
+        }),
+      );
+    },
+  );
+
+  it("treats a response without a status as completed", () => {
+    expect(
+      toModelResponse(response({ status: undefined, output_text: "{}" })),
+    ).toMatchObject({ kind: "completed", text: "{}" });
   });
 
   it("treats missing usage as zero rather than crashing", () => {
@@ -171,5 +186,24 @@ describe("toTextFormat", () => {
       name: "post",
       strict: true,
     });
+  });
+});
+
+describe("createOpenAiTransport", () => {
+  it("rejects a schema strict mode can't express before any request, unwrapped", async () => {
+    const transport = createOpenAiTransport({ apiKey: "sk-test-not-used" });
+    const send = transport.send(
+      {
+        model: "m",
+        instructions: "i",
+        input: [],
+        maxOutputTokens: 10,
+        schema: z.object({ a: z.string().optional() }),
+        schemaName: "bad",
+      },
+      { timeoutMs: 1_000 },
+    );
+    await expect(send).rejects.toThrow(/optional/);
+    await expect(send).rejects.not.toBeInstanceOf(TransportError);
   });
 });

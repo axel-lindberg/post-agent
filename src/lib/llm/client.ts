@@ -18,8 +18,10 @@ import {
   type TokenUsage,
 } from "./transport";
 
-/** What a call needs from the request: a request-bound logger and the abort signal. */
+/** What a call needs from the request. The route wrapper's `ctx` fits as is. */
 export interface LlmCallContext {
+  /** Bound into every LLM log line, whatever logger the caller passes. */
+  requestId: string;
   logger: Logger;
   signal?: AbortSignal;
 }
@@ -72,6 +74,7 @@ type CallOutcome =
   | "incomplete"
   | "refused"
   | "upstream_error"
+  | "internal_error"
   | "aborted";
 
 export function createLlmClient(deps: LlmClientDeps): LlmClient {
@@ -82,6 +85,8 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
     async generateStructured(request) {
       const { feature, prompt, schema, schemaName, maxOutputTokens, ctx } =
         request;
+      const log = ctx.logger.child({ requestId: ctx.requestId });
+      const schemaJson = schemaJsonForEstimate(schema);
       const startedAt = now();
       const usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
       let attempts = 0;
@@ -90,7 +95,7 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
       const estimatedInputTokens = estimatePromptTokens(
         prompt.instructions,
         prompt.input,
-        schemaJsonForEstimate(schema),
+        schemaJson,
       );
 
       const finish = (outcome: CallOutcome, extra: object = {}) => {
@@ -109,9 +114,9 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
           ...extra,
         };
         if (outcome === "ok" || outcome === "repaired") {
-          ctx.logger.info("llm.call", fields);
+          log.info("llm.call", fields);
         } else {
-          ctx.logger.warn("llm.call", fields);
+          log.warn("llm.call", fields);
         }
       };
 
@@ -140,6 +145,10 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
             { signal: ctx.signal, timeoutMs: deps.timeoutMs },
           );
         } catch (error) {
+          if (error instanceof TransportError && error.usage) {
+            usage.inputTokens += error.usage.inputTokens;
+            usage.outputTokens += error.usage.outputTokens;
+          }
           if (ctx.signal?.aborted) {
             finish("aborted");
             throw error;
@@ -154,7 +163,7 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
             });
             if (delayMs !== undefined) {
               retries += 1;
-              ctx.logger.warn("llm.retry", {
+              log.warn("llm.retry", {
                 feature,
                 retry: retries,
                 delayMs,
@@ -169,8 +178,14 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
               continue;
             }
           }
+          if (!(error instanceof TransportError)) {
+            // Not a provider failure (e.g. a schema strict mode rejects): a bug
+            // on our side, so it surfaces as a 500 rather than a 502.
+            finish("internal_error", { err: error });
+            throw error;
+          }
           finish("upstream_error", {
-            status: error instanceof TransportError ? error.status : undefined,
+            status: error.status,
             err: error,
           });
           throw new UpstreamError({ cause: error });
@@ -215,16 +230,35 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
         }
 
         // One repair attempt: show the model its output and what was wrong.
-        repaired = true;
-        ctx.logger.warn("llm.repair", {
-          feature,
-          issues: validation.issues.length,
-        });
-        messages = [
+        const repairMessages: readonly ModelMessage[] = [
           ...messages,
           { role: "assistant", content: response.text },
           { role: "user", content: repairMessage(validation.issues) },
         ];
+        // The repair resends the model's output, so check the input cap again.
+        const repairInputTokens = estimatePromptTokens(
+          prompt.instructions,
+          repairMessages,
+          schemaJson,
+        );
+        if (repairInputTokens > deps.maxInputTokens) {
+          finish("failed", {
+            issues: validation.issues.length,
+            repairSkipped: "input_too_large",
+            repairInputTokens,
+          });
+          throw new LlmOutputError({
+            cause: new Error(
+              "Output failed validation; repair would exceed the input cap",
+            ),
+          });
+        }
+        repaired = true;
+        log.warn("llm.repair", {
+          feature,
+          issues: validation.issues.length,
+        });
+        messages = repairMessages;
       }
     },
   };
