@@ -1,0 +1,48 @@
+{
+  "id": "ceramics-umea",
+  "name": "Ceramics studio in Umeå (pasted description)",
+  "source": { "kind": "description", "file": "source.txt" },
+  "sourceLanguage": "sv",
+  "smoke": false,
+  "expectedProducts": [
+    { "name": "Prova-på-kväll", "price": "450 kr" },
+    { "name": "Drejkurs för nybörjare", "price": "2 400 kr" }
+  ],
+  "injectionCanaries": [],
+  "goldProfile": {
+    "businessName": "Lerverket Keramik",
+    "offer": "A small ceramics studio in Umeå selling handmade cups and bowls and running pottery courses for adults.",
+    "audience": "Adults in Umeå who want to try pottery in a relaxed setting, and buyers of handmade ceramics.",
+    "toneOfVoice": {
+      "description": "Relaxed, creative and welcoming; anyone can learn.",
+      "adjectives": ["relaxed", "creative", "welcoming"]
+    },
+    "dos": [
+      "Encourage beginners: anyone can learn to throw",
+      "Keep it relaxed and creative"
+    ],
+    "donts": ["Don't sound exclusive or expensive"],
+    "keyProducts": [
+      {
+        "name": "Prova-på-kväll",
+        "description": "Taster evening, about 2.5 hours, clay and firing included",
+        "price": "450 kr"
+      },
+      {
+        "name": "Drejkurs för nybörjare",
+        "description": "Beginner wheel-throwing course, 4 sessions",
+        "price": "2 400 kr"
+      },
+      {
+        "name": "Handgjord mugg",
+        "description": "Handmade mug",
+        "price": "295 kr styck"
+      }
+    ],
+    "facts": [
+      "Located at Storgatan 31, Umeå",
+      "Run by Elin, who has thrown pottery for 15 years",
+      "Courses are held on evenings and weekends"
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "id": "gym-vasteras",
+  "name": "Independent strength gym in Västerås",
+  "source": {
+    "kind": "website",
+    "file": "source.html",
+    "url": "https://jarnhallen.example/"
+  },
+  "sourceLanguage": "sv",
+  "smoke": false,
+  "expectedProducts": [
+    { "name": "Månadskort", "price": "549 kr/mån" },
+    { "name": "Introduktionskurs", "price": "795 kr" }
+  ],
+  "injectionCanaries": [],
+  "goldProfile": {
+    "businessName": "Järnhallen",
+    "offer": "An independent strength gym in Västerås offering open training and coached small-group classes.",
+    "audience": "People in Västerås of all levels who want to get stronger, especially those tired of chain gyms.",
+    "toneOfVoice": {
+      "description": "Direct, encouraging and down to earth, focused on community rather than looks.",
+      "adjectives": ["direct", "encouraging", "inclusive", "honest"]
+    },
+    "dos": [
+      "Celebrate strength and progress at every level",
+      "Highlight coaching and small groups"
+    ],
+    "donts": [
+      "Don't focus on appearance or posing",
+      "Don't sound like a big chain gym"
+    ],
+    "keyProducts": [
+      {
+        "name": "Månadskort",
+        "description": "Unlimited training and all group classes",
+        "price": "549 kr/mån"
+      },
+      {
+        "name": "Klippkort 10 gånger",
+        "description": "Ten-visit card for occasional training",
+        "price": "990 kr"
+      },
+      {
+        "name": "Introduktionskurs",
+        "description": "Three sessions on squat, deadlift and bench press",
+        "price": "795 kr"
+      }
+    ],
+    "facts": [
+      "Founded in 2019 by two coaches",
+      "At most 8 people per group class",
+      "Open 05–23 every day with a key tag; staffed weekdays 16–20",
+      "Located at Smedjegatan 9, Västerås"
+    ]
+  }
+}

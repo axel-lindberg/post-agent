@@ -1,0 +1,49 @@
+{
+  "id": "dog-grooming-lund",
+  "name": "Mobile dog groomer around Lund (pasted description)",
+  "source": { "kind": "description", "file": "source.txt" },
+  "sourceLanguage": "en",
+  "smoke": false,
+  "expectedProducts": [
+    { "name": "Bath & brush", "price": "420 SEK" },
+    { "name": "Nail trim", "price": "150 SEK" }
+  ],
+  "injectionCanaries": [],
+  "goldProfile": {
+    "businessName": "Fluff & Fold",
+    "offer": "A mobile dog grooming van that grooms dogs in the owner's driveway around Lund, one dog at a time.",
+    "audience": "Dog owners in Lund and nearby villages, especially those with anxious or older dogs.",
+    "toneOfVoice": {
+      "description": "Cosy, caring and a little playful; never preachy.",
+      "adjectives": ["cosy", "playful", "caring"]
+    },
+    "dos": [
+      "Highlight the calm, stress-free van experience",
+      "Welcome anxious and older dogs"
+    ],
+    "donts": ["Don't lecture owners about how to care for their dogs"],
+    "keyProducts": [
+      {
+        "name": "Full groom (small dogs)",
+        "description": "Full grooming for small dogs",
+        "price": "650 SEK"
+      },
+      {
+        "name": "Bath & brush",
+        "description": "Bath and brush-out",
+        "price": "420 SEK"
+      },
+      {
+        "name": "Nail trim",
+        "description": "Nail trimming",
+        "price": "150 SEK"
+      }
+    ],
+    "facts": [
+      "Run by Maja, a certified dog groomer",
+      "Works Monday to Friday, 8 to 18",
+      "Serves Lund and nearby villages",
+      "Bigger dogs get a quote after a chat"
+    ]
+  }
+}
