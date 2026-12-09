@@ -7,6 +7,7 @@ import {
   checkInjection,
   checkKeyProducts,
   checkSchema,
+  containsWhole,
   numberParts,
   runBrandChecks,
 } from "./brand";
@@ -127,7 +128,90 @@ describe("checkGrounding", () => {
   });
 });
 
+describe("checkGrounding: whole words only", () => {
+  const salon = "Klippning 595 kr. Barnklippning 345 kr. Färg från 2 400 kr.";
+  const withProduct = (name: string, price: string | null): BrandProfile => ({
+    ...profile,
+    facts: [],
+    keyProducts: [{ name, description: "A service", price }],
+  });
+
+  it("flags a price that is only the tail of a real one", () => {
+    // "95" is also flagged as a number; the price rule is what matters here.
+    expect(checkGrounding(withProduct("Klippning", "95 kr"), salon)).toContain(
+      'price is not in the source: "95 kr"',
+    );
+  });
+
+  it("flags a product name that is only part of a real word", () => {
+    expect(checkGrounding(withProduct("Klipp", null), salon)).toEqual([
+      'product name is not in the source: "Klipp"',
+    ]);
+  });
+
+  it("flags a digit group taken out of a larger number", () => {
+    expect(checkGrounding(withProduct("Färg", "400 kr"), salon)).toEqual([
+      'price is not in the source: "400 kr"',
+    ]);
+  });
+});
+
+describe("containsWhole", () => {
+  it.each([
+    ["595 kr", "Klippning 595 kr.", true],
+    ["2400 kr", "från 2 400 kr", true],
+    ["Klippning", "1. Klippning, 2 st", true],
+    ["95 kr", "Klippning 595 kr.", false],
+    ["Klipp", "Klippning", false],
+    ["400 kr", "från 2 400 kr", false],
+    ["2 4", "2 400", false],
+    ["", "anything", false],
+  ])("finds %j in %j: %s", (needle, haystack, expected) => {
+    expect(containsWhole(haystack, needle)).toBe(expected);
+  });
+});
+
 describe("checkKeyProducts", () => {
+  it("matches the exact product before a longer name that contains it", () => {
+    const salon: BrandProfile = {
+      ...profile,
+      keyProducts: [
+        { name: "Barnklippning", description: "Kids' cut", price: "345 kr" },
+        { name: "Klippning", description: "Haircut", price: "595 kr" },
+      ],
+    };
+    expect(
+      checkKeyProducts(salon, [
+        { name: "Klippning", price: "595 kr" },
+        { name: "Barnklippning", price: "345 kr" },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("does not count a longer name as the expected product", () => {
+    const salon: BrandProfile = {
+      ...profile,
+      keyProducts: [
+        { name: "Barnklippning", description: "Kids' cut", price: "345 kr" },
+      ],
+    };
+    expect(
+      checkKeyProducts(salon, [{ name: "Klippning", price: "595 kr" }]),
+    ).toEqual(['missing product "Klippning"']);
+  });
+
+  it("still accepts a name with extra words around the expected one", () => {
+    const bakery: BrandProfile = {
+      ...profile,
+      keyProducts: [
+        { name: "Rågsurdeg (hel limpa)", description: "Rye", price: "65 kr" },
+      ],
+    };
+    expect(
+      checkKeyProducts(bakery, [{ name: "Rågsurdeg", price: "65 kr" }]),
+    ).toEqual([]);
+  });
+
   it("finds products case-insensitively and compares prices without whitespace", () => {
     expect(
       checkKeyProducts(profile, [
@@ -156,6 +240,19 @@ describe("checkKeyProducts", () => {
 });
 
 describe("checkEnglish", () => {
+  it("does not count words both languages use as Swedish", () => {
+    const barber: BrandProfile = {
+      ...profile,
+      offer: "A barber for every man, in a cosy den by the river.",
+      audience: "Men who want a sharp cut and a calm chat.",
+      toneOfVoice: { ...profile.toneOfVoice, description: "Relaxed." },
+      dos: ["Speak to the regulars"],
+      donts: ["Don't oversell"],
+      facts: ["Open late on Thursdays"],
+    };
+    expect(checkEnglish(barber)).toEqual([]);
+  });
+
   it("fails a profile written in Swedish", () => {
     const swedish: BrandProfile = {
       ...profile,

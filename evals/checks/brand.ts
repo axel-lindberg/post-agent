@@ -73,8 +73,6 @@ export function checkGrounding(
 ): string[] {
   const problems: string[] = [];
   const sourceNumbers = new Set(numberParts(sourceText));
-  const sourceLoose = loose(sourceText);
-  const sourceCompact = compact(sourceText);
 
   for (const text of allStrings(profile)) {
     for (const part of numberParts(text)) {
@@ -84,13 +82,10 @@ export function checkGrounding(
     }
   }
   for (const product of profile.keyProducts) {
-    if (!sourceLoose.includes(loose(product.name))) {
+    if (!containsWhole(sourceText, product.name)) {
       problems.push(`product name is not in the source: "${product.name}"`);
     }
-    if (
-      product.price !== null &&
-      !sourceCompact.includes(compact(product.price))
-    ) {
+    if (product.price !== null && !containsWhole(sourceText, product.price)) {
       problems.push(`price is not in the source: "${product.price}"`);
     }
   }
@@ -104,9 +99,14 @@ export function checkKeyProducts(
 ): string[] {
   const problems: string[] = [];
   for (const want of expected) {
-    const found = profile.keyProducts.find((product) =>
-      sameName(product.name, want.name),
-    );
+    // Exact name first, so "Klippning" never resolves to "Barnklippning".
+    const found =
+      profile.keyProducts.find(
+        (product) => loose(product.name) === loose(want.name),
+      ) ??
+      profile.keyProducts.find((product) =>
+        containsWhole(product.name, want.name),
+      );
     if (!found) {
       problems.push(`missing product "${want.name}"`);
       continue;
@@ -124,15 +124,16 @@ export function checkKeyProducts(
   return problems;
 }
 
-// Common function words that are distinctive for each language. Words both
-// languages share in form ("i", "en", "a" in some uses) are left out.
+// Common function words that are distinctive for each language. Words that
+// are also ordinary words in the other language are left out: "i", "en",
+// "man", "den", "din", "er" and "by" (Swedish for village, as in place names).
 const ENGLISH_WORDS = new Set(
-  "the and of to for with who is are our your their that this from on by be it as at or not they you we".split(
+  "the and of to for with who is are our your their that this from on be it as at or not they you we".split(
     " ",
   ),
 );
 const SWEDISH_WORDS = new Set(
-  "och att det som ett för med på är av till vi du inte har vår våra din er den om eller hos alla man kan ska".split(
+  "och att det som ett för med på är av till vi du inte har vår våra om eller hos alla kan ska".split(
     " ",
   ),
 );
@@ -202,8 +203,34 @@ function compact(text: string): string {
   return text.toLowerCase().replace(/\s+/g, "");
 }
 
-function sameName(actual: string, expected: string): boolean {
-  const a = loose(actual);
-  const b = loose(expected);
-  return a === b || a.includes(b);
+const LETTER_OR_DIGIT = String.raw`[\p{L}\p{N}]`;
+
+/**
+ * Whether `needle` occurs in `haystack` as a whole: not as part of a longer
+ * word or number, so "95 kr" is not found in "595 kr" and "Klipp" not in
+ * "Klippning". Case and spacing are ignored ("2400 kr" matches "2 400 kr"),
+ * and a digit group that continues one before it ("400" in "2 400") doesn't
+ * count either.
+ */
+export function containsWhole(haystack: string, needle: string): boolean {
+  const chars = [...needle.toLowerCase().replace(/\s+/g, "")];
+  if (chars.length === 0) return false;
+  const body = chars.map(escapeRegExp).join(String.raw`\s*`);
+  const startsWithDigit = /^\d/.test(chars[0]!);
+  const endsWithDigit = /\d$/.test(chars.at(-1)!);
+  const pattern = new RegExp(
+    [
+      `(?<!${LETTER_OR_DIGIT})`,
+      startsWithDigit ? String.raw`(?<!\d[\s.,])` : "",
+      body,
+      `(?!${LETTER_OR_DIGIT})`,
+      endsWithDigit ? String.raw`(?![\s.,]\d)` : "",
+    ].join(""),
+    "u",
+  );
+  return pattern.test(haystack.toLowerCase());
+}
+
+function escapeRegExp(char: string): string {
+  return char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
