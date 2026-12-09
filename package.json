@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "4.3.5",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -41,7 +41,7 @@
     "eslint-config-prettier": "^10.2.0",
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
-    "tailwindcss": "4.3.3",
+    "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vitest": "^5.1.2"
   },
