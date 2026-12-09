@@ -1,0 +1,42 @@
+name: Eval
+
+# The full eval suite against the real model. Manual and nightly, so model or
+# provider drift shows up even when the code doesn't change.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    name: Full eval suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm eval
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          EVAL_MAX_TOKENS_PER_RUN: "100000"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: |
+            evals/results/*.json
+            evals/results/*.md
+          retention-days: 30

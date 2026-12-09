@@ -54,3 +54,57 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  eval-smoke:
+    name: Eval smoke (real model)
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Path filter without a third-party action: the smoke eval spends real
+      # tokens, so it runs only when the prompt, LLM code or evals change.
+      - name: Check for LLM or eval changes
+        id: changes
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HAS_KEY: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::warning::OPENAI_API_KEY is not available (fork PR or secret not set); skipping the smoke eval."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A new branch has no previous commit to compare with: run to be safe.
+          if ! changed=$(git diff --name-only "$BASE" "$GITHUB_SHA" 2>/dev/null); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$changed" | grep -qE '^(src/lib/llm/|src/features/brand/|evals/)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.changes.outputs.run == 'true'
+        uses: pnpm/action-setup@v6
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm eval:smoke
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          EVAL_MAX_TOKENS_PER_RUN: "20000"
+      - if: always() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-smoke-report
+          path: evals/results/smoke/
+          retention-days: 14
