@@ -121,4 +121,7 @@ would need are deliberately left out. This is how they would be done:
 What the demo does keep is a set of cost guards in the LLM client: an
 output-token cap on every call, an input-size check that rejects oversized
 requests with 413 before calling the model, timeouts, bounded retries, and
-token usage logged on every call.
+token usage logged on every call. The eval runner, once built, must also stop
+when a run exceeds its token budget, because evals are the one place that makes
+many real calls in a row. Outside evals there is no overall spend ceiling, so a
+usage limit on the OpenAI account is a sensible outer guard.

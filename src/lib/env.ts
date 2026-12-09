@@ -11,11 +11,13 @@ export const envSchema = z.object({
     .default("development"),
   LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
 
-  OPENAI_API_KEY: z.string().min(1),
+  // OpenAI keys start with "sk-"; catches pasting the wrong value early.
+  OPENAI_API_KEY: z.string().startsWith("sk-"),
   OPENAI_MODEL: z.string().min(1),
   LLM_TIMEOUT_MS: positiveInt.default(30_000),
 
-  // Local SQLite file; created on first migration.
+  // Local SQLite file. Relative to the working directory for now; the database
+  // client (not written yet) must resolve it and create the parent folder.
   DATABASE_PATH: z.string().min(1).default("data/postpilot.db"),
 
   // Cost guard: inputs estimated above this are rejected (413) before any model call.

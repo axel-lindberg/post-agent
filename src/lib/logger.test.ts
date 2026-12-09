@@ -55,10 +55,10 @@ describe("createLogger", () => {
   it("redacts sensitive keys at any depth", () => {
     const { logger, lines } = captureLogger();
     logger.info("request", {
-      apiKey: "sk-1",
-      headers: { authorization: "Bearer x", cookie: "sid=abc", accept: "*/*" },
-      upstash: { token: "t" },
-      SESSION_SECRET: "s",
+      apiKey: "k1",
+      headers: { authorization: "Bearer x", cookie: "a=b", accept: "*/*" },
+      openai: { OPENAI_API_KEY: "k2", model: "some-model" },
+      github: { token: "t" },
     });
 
     expect(lines[0]?.entry).toMatchObject({
@@ -68,8 +68,8 @@ describe("createLogger", () => {
         cookie: "[REDACTED]",
         accept: "*/*",
       },
-      upstash: { token: "[REDACTED]" },
-      SESSION_SECRET: "[REDACTED]",
+      openai: { OPENAI_API_KEY: "[REDACTED]", model: "some-model" },
+      github: { token: "[REDACTED]" },
     });
   });
 
@@ -81,7 +81,7 @@ describe("createLogger", () => {
       maxTokens: 3,
       remainingTokens: 4,
       accessToken: "secret",
-      "set-cookie": "sid=1",
+      "set-cookie": "a=1",
     });
 
     expect(lines[0]?.entry).toMatchObject({
@@ -150,7 +150,7 @@ describe("createLogger robustness (regressions)", () => {
       id: 10n,
       resetAt: new Date("2026-02-03T04:05:06.000Z"),
       bad: new Date("nope"),
-      scopes: new Map([["session", { remaining: 5, token: "t" }]]),
+      usageByFeature: new Map([["calendar", { inputTokens: 5, apiKey: "k" }]]),
       tags: new Set(["a", "b"]),
     });
 
@@ -158,7 +158,7 @@ describe("createLogger robustness (regressions)", () => {
       id: "10",
       resetAt: "2026-02-03T04:05:06.000Z",
       bad: "Invalid Date",
-      scopes: { session: { remaining: 5, token: "[REDACTED]" } },
+      usageByFeature: { calendar: { inputTokens: 5, apiKey: "[REDACTED]" } },
       tags: ["a", "b"],
     });
   });
@@ -197,23 +197,27 @@ describe("createLogger robustness (regressions)", () => {
     });
   });
 
-  it("redacts sid and passwords inside connection strings", () => {
+  it("redacts API keys and passwords inside free text", () => {
     const { logger, lines } = captureLogger();
-    logger.error("db.connect.failed", {
-      sid: "signed-session-value",
-      databaseUrl: "postgresql://app:hunter2@db.internal:5432/postpilot",
-      detail: "connect to redis://default:s3cret@cache:6379 failed",
+    const key = "sk-proj-AbC123dEf456_gh-789";
+    logger.error("llm.call.failed", {
+      detail: `401 from provider: Incorrect API key provided: ${key}.`,
+      err: new Error(`auth failed for ${key}`),
+      proxyUrl: "https://user:hunter2@proxy.internal:8080",
       plainUrl: "https://example.com/path",
+      skuCode: "sk-12",
     });
 
     const entry = lines[0]?.entry;
     expect(entry).toMatchObject({
-      sid: "[REDACTED]",
-      databaseUrl: "postgresql://app:[REDACTED]@db.internal:5432/postpilot",
-      detail: "connect to redis://default:[REDACTED]@cache:6379 failed",
+      detail: "401 from provider: Incorrect API key provided: [REDACTED].",
+      err: { message: "auth failed for [REDACTED]" },
+      proxyUrl: "https://user:[REDACTED]@proxy.internal:8080",
       plainUrl: "https://example.com/path",
+      // Too short to be a key; ordinary text is left alone.
+      skuCode: "sk-12",
     });
-    expect(JSON.stringify(entry)).not.toMatch(/hunter2|s3cret/);
+    expect(JSON.stringify(entry)).not.toMatch(/AbC123dEf456|hunter2/);
   });
 });
 

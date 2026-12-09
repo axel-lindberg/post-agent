@@ -115,6 +115,9 @@ Rate limiting is deliberately out of scope (the demo is not deployed), but every
 - **Input cap:** estimate input tokens before the call (conservative local estimate: characters ÷ 3). Inputs over `MAX_INPUT_TOKENS_PER_REQUEST` (default 8,000) are rejected with **413** and no model call.
 - **Timeout and retries:** as in the LLM rules above (30 s, at most 2 retries).
 - **Usage accounting:** log actual input/output tokens per call; eval reports sum tokens and estimate cost.
+- **Eval run budget:** `pnpm eval` and `eval:smoke` stop with a non-zero exit once a run's total tokens exceed `EVAL_MAX_TOKENS_PER_RUN`. Evals are the only code path that makes many real calls in a row (also in CI), so a looping bug must not spend without bound.
+
+Outside evals, these per-call guards are the only protection: there is no global spend ceiling.
 
 ## Evals
 
@@ -150,6 +153,7 @@ Evals are a first-class part of the project. Any change to prompts, schemas or m
 
 - **Unit** (Vitest): pure logic, schemas, prompt builders, cost guards, checks.
 - **Integration** (Vitest): route handlers with a mocked LLM client and an in-memory SQLite database.
+- **Cost guards (required):** an integration test that an oversized input returns 413 without calling the model, and a test that the eval runner stops when its run budget is exceeded.
 - **E2E** (Playwright): the full happy path (onboard → generate → edit → approve → publish) plus the error states, using the mock LLM.
 - Every bug fix comes with a test that would have caught it.
 - Keep tests deterministic: no real network, no real model, no sleeping on wall-clock time (use fake timers).
@@ -185,7 +189,7 @@ Also:
 
 - Use semantic HTML, make everything keyboard-navigable, give focus states and labels to all controls, and meet WCAG AA color contrast.
 - Show optimistic UI for approve/edit, with rollback on error.
-- Give every async action a visible loading state, and make every error message actionable ("Try again", "Shorten the description to under 20,000 characters").
+- Give every async action a visible loading state, and make every error message actionable ("Try again", "Shorten the description and try again").
 - Make sure it works on mobile widths, even though desktop is the primary target.
 
 ## Git workflow

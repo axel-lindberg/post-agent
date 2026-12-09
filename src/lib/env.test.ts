@@ -52,6 +52,7 @@ describe("parseEnv", () => {
   });
 
   it.each([
+    ["OPENAI_API_KEY", "not-an-openai-key"],
     ["LOG_LEVEL", "verbose"],
     ["NODE_ENV", "staging"],
     ["MAX_INPUT_TOKENS_PER_REQUEST", "-5"],
@@ -64,19 +65,23 @@ describe("parseEnv", () => {
   });
 
   it("never echoes variable values in the error", () => {
+    // A malformed secret is the case that matters: a real key with a typo or
+    // the wrong prefix must not end up in startup logs.
+    const almostSecret = "pk-live-0123456789abcdef";
     let message = "";
     try {
       parseEnv({
         ...validEnv,
-        LOG_LEVEL: "sk-leaked-level",
-        LLM_TIMEOUT_MS: "sk-leaked-timeout",
+        OPENAI_API_KEY: almostSecret,
+        LOG_LEVEL: "leaked-level-value",
       });
     } catch (error) {
       message = error instanceof Error ? error.message : "";
     }
+    expect(message).toContain("OPENAI_API_KEY");
     expect(message).toContain("LOG_LEVEL");
-    expect(message).toContain("LLM_TIMEOUT_MS");
-    expect(message).not.toContain("sk-leaked");
+    expect(message).not.toContain(almostSecret);
+    expect(message).not.toContain("leaked-level-value");
   });
 });
 
