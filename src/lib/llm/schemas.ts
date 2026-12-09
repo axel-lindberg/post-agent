@@ -41,6 +41,8 @@ export type BrandProfile = z.infer<typeof brandProfileSchema>;
  * as a strict JSON schema, which means:
  * - every field is required: use `.nullable()`, never `.optional()`
  * - no open-ended objects such as `z.record()`
+ * String length limits (`minLength`/`maxLength`) are accepted by the provider:
+ * checked with a real call on 2026-12-09.
  * `schemas.test.ts` checks each entry against these rules.
  */
 export const llmOutputSchemas: Record<string, z.ZodType> = {
