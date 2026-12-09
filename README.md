@@ -113,8 +113,9 @@ Extracts a brand profile from a website or a pasted description.
 
 A URL is fetched with the SSRF-safe fetcher and converted to text. The page text
 is treated as untrusted: it goes to the model only inside a delimited
-`<website_content>` block, never in the instructions. Pages longer than 15,000
-characters are trimmed (`trimmed: true`). Errors use the standard error body:
+`<website_content>` block, never in the instructions. Long pages are trimmed
+(`trimmed: true`) to what fits the input cap with room left for one repair call:
+about 11,000 characters with the default cap, and never more than 15,000. Errors use the standard error body:
 400 for an invalid request, 413 for input over the token cap, 422
 (`SOURCE_UNREADABLE`) when the site can't be read or has no text (with the same
 message whatever the cause, so the endpoint can't be used to probe the network),
