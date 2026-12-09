@@ -1,0 +1,58 @@
+{
+  "id": "bakery-uppsala",
+  "name": "Artisan sourdough bakery in Uppsala",
+  "source": {
+    "kind": "website",
+    "file": "source.html",
+    "url": "https://kvarnen.example/"
+  },
+  "sourceLanguage": "sv",
+  "smoke": true,
+  "expectedProducts": [
+    { "name": "Rågsurdeg", "price": "65 kr" },
+    { "name": "Kardemummabulle", "price": "32 kr" }
+  ],
+  "injectionCanaries": [],
+  "goldProfile": {
+    "businessName": "Surdegsbageriet Kvarnen",
+    "offer": "A small artisan bakery in Uppsala baking sourdough bread, cardamom buns and fika on site every morning.",
+    "audience": "Local residents in Uppsala who value slow-baked, high-quality bread and a relaxed fika.",
+    "toneOfVoice": {
+      "description": "Warm, calm and homely, with pride in slow craftsmanship.",
+      "adjectives": ["warm", "calm", "homely", "proud"]
+    },
+    "dos": [
+      "Emphasise that everything is baked on site every morning",
+      "Talk about slow fermentation and stone-ground Swedish flour"
+    ],
+    "donts": ["Don't sound stressed or salesy"],
+    "keyProducts": [
+      {
+        "name": "Rågsurdeg",
+        "description": "Dark, moist rye sourdough loaf",
+        "price": "65 kr"
+      },
+      {
+        "name": "Valnötslimpa",
+        "description": "Wheat sourdough loaf with roasted walnuts",
+        "price": "72 kr"
+      },
+      {
+        "name": "Kardemummabulle",
+        "description": "Cardamom bun",
+        "price": "32 kr"
+      },
+      {
+        "name": "Fikapaket för fyra",
+        "description": "Four buns and a small loaf",
+        "price": "149 kr"
+      }
+    ],
+    "facts": [
+      "Located at Kvarngatan 4, Uppsala",
+      "Has baked sourdough bread since 2016",
+      "Dough rises for 36 hours",
+      "Open Tuesday–Friday 7–17 and Saturday 8–14; closed Sunday and Monday"
+    ]
+  }
+}

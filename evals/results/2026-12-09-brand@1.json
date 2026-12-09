@@ -1,0 +1,590 @@
+{
+  "suite": "brand",
+  "promptVersion": "brand@1",
+  "model": "gpt-6.2-sol",
+  "smoke": false,
+  "startedAt": "2026-12-09T16:12:16.358Z",
+  "fixturesTotal": 6,
+  "stopped": null,
+  "fixtures": [
+    {
+      "id": "accounting-gothenburg",
+      "sourceKind": "website",
+      "sourceLanguage": "en",
+      "error": null,
+      "latencyMs": 9806,
+      "usage": {
+        "inputTokens": 976,
+        "outputTokens": 515
+      },
+      "checks": [
+        {
+          "check": "schema",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "grounding",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "key_products",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "english",
+          "pass": true,
+          "problems": []
+        }
+      ],
+      "profile": {
+        "businessName": "Ledgerline Accounting",
+        "offer": "Bookkeeping, payroll and year-end accounting for small technology and SaaS companies, with fixed monthly prices, a named contact person and answers within one business day.",
+        "audience": "Small technology and SaaS companies that want reliable accounting support so they can focus on building their products.",
+        "toneOfVoice": {
+          "description": "Clear, professional and reassuring. Use plain language and concrete details to show what clients can expect, from what's included in each service to when they'll get an answer.",
+          "adjectives": [
+            "Clear",
+            "Professional",
+            "Reassuring",
+            "Practical"
+          ]
+        },
+        "dos": [
+          "Explain what each service includes in plain language.",
+          "Highlight fixed monthly prices, a named contact person and answers within one business day.",
+          "Connect dependable accounting support to the time clients can spend building their products.",
+          "Use the free 30-minute intro call as a straightforward next step."
+        ],
+        "donts": [
+          "Avoid unnecessary accounting jargon and vague promises.",
+          "Do not imply that the firm serves businesses outside the small technology and SaaS sectors.",
+          "Do not present a starting price as a flat rate.",
+          "Do not imply that every team member is an authorised accountant."
+        ],
+        "keyProducts": [
+          {
+            "name": "Monthly Bookkeeping",
+            "description": "Ongoing bookkeeping, VAT returns and a monthly report.",
+            "price": "From 2,900 SEK per month"
+          },
+          {
+            "name": "Payroll Add-on",
+            "description": "Handles salaries, tax and employer contributions.",
+            "price": "95 SEK per employee per month"
+          },
+          {
+            "name": "Annual Report Package",
+            "description": "Includes year-end closing, the annual report and the income tax return.",
+            "price": "14,500 SEK"
+          }
+        ],
+        "facts": [
+          "The firm was founded in 2011.",
+          "The firm has a team of 14.",
+          "The team includes authorised accountants who are members of FAR.",
+          "The firm works exclusively with small technology and SaaS companies.",
+          "The office is at Lilla Hamngatan 21, Gothenburg.",
+          "Clients have a named contact person and receive answers within one business day.",
+          "The firm offers a free 30-minute intro call."
+        ]
+      }
+    },
+    {
+      "id": "bakery-uppsala",
+      "sourceKind": "website",
+      "sourceLanguage": "sv",
+      "error": null,
+      "latencyMs": 14915,
+      "usage": {
+        "inputTokens": 1111,
+        "outputTokens": 726
+      },
+      "checks": [
+        {
+          "check": "schema",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "grounding",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "key_products",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "english",
+          "pass": true,
+          "problems": []
+        }
+      ],
+      "profile": {
+        "businessName": "Surdegsbageriet Kvarnen",
+        "offer": "A small artisan bakery in Uppsala offering slow-fermented sourdough bread, cardamom buns, and a fika package. Everything is baked on site each morning using Swedish stone-ground flour from Upplandskvarnen.",
+        "audience": "People in and around Uppsala looking for artisan sourdough, fresh buns, or a relaxed fika.",
+        "toneOfVoice": {
+          "description": "Warm and plainspoken, with short lines and sensory details that make the bakery feel like home. The voice takes quiet pride in slow baking and shares details of the craft without sounding technical or formal.",
+          "adjectives": [
+            "Warm",
+            "Welcoming",
+            "Unhurried",
+            "Plainspoken",
+            "Sensory"
+          ]
+        },
+        "dos": [
+          "Use short, straightforward sentences and an unhurried rhythm.",
+          "Bring the bakery to life with concrete details, such as the warm smell of bread or the taste of toasted walnuts.",
+          "Highlight the craft with details from the bakery: morning baking, stone-ground flour, and dough that ferments for 36 hours.",
+          "Attribute the praise for the cardamom bun to regular customers."
+        ],
+        "donts": [
+          "Avoid pushy sales language or artificial urgency.",
+          "Avoid technical baking jargon when everyday words will do.",
+          "Do not present regular customers’ praise as an award or an objective ranking.",
+          "Do not invent promotions, discounts, or product claims."
+        ],
+        "keyProducts": [
+          {
+            "name": "Rågsurdeg",
+            "description": "Dark, moist, full-flavored rye sourdough.",
+            "price": "65 kr"
+          },
+          {
+            "name": "Valnötslimpa",
+            "description": "Wheat sourdough with toasted walnuts.",
+            "price": "72\nkr"
+          },
+          {
+            "name": "Kardemummabulle",
+            "description": "A cardamom bun that regular customers call the best in town.",
+            "price": "32 kr"
+          },
+          {
+            "name": "Fikapaket för fyra",
+            "description": "A fika package for four with four buns and a small loaf.",
+            "price": "149 kr"
+          }
+        ],
+        "facts": [
+          "The bakery is at Kvarngatan 4 in Uppsala.",
+          "The bakery has made sourdough bread since 2016.",
+          "Everything is baked on site each morning using Swedish stone-ground flour from Upplandskvarnen.",
+          "Staff are happy to talk about dough that ferments for 36 hours.",
+          "Opening hours: Tuesday–Friday 7–17 and Saturday 8–14. Closed Sunday and Monday.",
+          "Contact email: hej@kvarnen.example."
+        ]
+      }
+    },
+    {
+      "id": "ceramics-umea",
+      "sourceKind": "description",
+      "sourceLanguage": "sv",
+      "error": null,
+      "latencyMs": 9080,
+      "usage": {
+        "inputTokens": 926,
+        "outputTokens": 463
+      },
+      "checks": [
+        {
+          "check": "schema",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "grounding",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "key_products",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "english",
+          "pass": true,
+          "problems": []
+        }
+      ],
+      "profile": {
+        "businessName": "Lerverket Keramik",
+        "offer": "A small pottery studio in Umeå selling handmade cups and bowls and offering evening and weekend classes for adults who want to try working with clay.",
+        "audience": "Adults who want to try working with clay, including first-time potters, and people looking for handmade cups and bowls.",
+        "toneOfVoice": {
+          "description": "Personal and straightforward, with a relaxed, creative feel. Make pottery feel approachable and reassure beginners that anyone can learn to throw on the wheel.",
+          "adjectives": [
+            "Relaxed",
+            "Creative",
+            "Personal",
+            "Approachable",
+            "Encouraging"
+          ]
+        },
+        "dos": [
+          "Use plain, friendly language that welcomes people with no pottery experience.",
+          "Emphasize that anyone can learn to throw on the wheel.",
+          "State class prices and what is included when those details are available."
+        ],
+        "donts": [
+          "Avoid language that makes the studio or its classes sound exclusive or expensive.",
+          "Don't make pottery feel intimidating or like something people need to be good at before they start."
+        ],
+        "keyProducts": [
+          {
+            "name": "Prova-på-kväll",
+            "description": "An introductory evening session lasting approximately 2.5 hours. All clay and firing are included.",
+            "price": "450 kr"
+          },
+          {
+            "name": "Drejkurs för nybörjare",
+            "description": "A beginner wheel-throwing course with 4 sessions.",
+            "price": "2 400 kr"
+          },
+          {
+            "name": "Handgjord mugg",
+            "description": "A handmade mug, priced per mug.",
+            "price": "295 kr"
+          },
+          {
+            "name": "skålar",
+            "description": "Handmade bowls.",
+            "price": null
+          }
+        ],
+        "facts": [
+          "The studio is at Storgatan 31 in Umeå.",
+          "Elin has been throwing pottery for 15 years.",
+          "Classes take place in the evenings and on weekends."
+        ]
+      }
+    },
+    {
+      "id": "dog-grooming-lund",
+      "sourceKind": "description",
+      "sourceLanguage": "en",
+      "error": null,
+      "latencyMs": 9886,
+      "usage": {
+        "inputTokens": 897,
+        "outputTokens": 530
+      },
+      "checks": [
+        {
+          "check": "schema",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "grounding",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "key_products",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "english",
+          "pass": true,
+          "problems": []
+        }
+      ],
+      "profile": {
+        "businessName": "Fluff & Fold",
+        "offer": "Mobile dog grooming at your driveway in Lund and nearby villages. Maja, a certified dog groomer, works with one dog at a time in her heated van, with warm water, calm music and breaks whenever needed.",
+        "audience": "Dog owners in Lund and nearby villages who want grooming at home without a noisy salon, including owners of anxious or older dogs.",
+        "toneOfVoice": {
+          "description": "Sound cosy, welcoming and a little playful. Reassure owners that anxious and older dogs are welcome without telling them how they should care for their dogs.",
+          "adjectives": [
+            "cosy",
+            "playful",
+            "welcoming",
+            "gentle"
+          ]
+        },
+        "dos": [
+          "Use warm, conversational language and a light touch of playfulness.",
+          "Show what makes the visit calm: warm water, calm music and one dog at a time.",
+          "Make it clear that anxious and older dogs are welcome and can take breaks whenever needed.",
+          "Distinguish the small-dog full groom price from quotes for bigger dogs."
+        ],
+        "donts": [
+          "Don't lecture owners about how to care for their dogs.",
+          "Don't make jokes at the expense of anxious dogs or their owners.",
+          "Don't imply that the small-dog full groom price applies to bigger dogs."
+        ],
+        "keyProducts": [
+          {
+            "name": "Full groom (small dogs)",
+            "description": "A full groom for small dogs in the mobile van.",
+            "price": "650 SEK"
+          },
+          {
+            "name": "Bath & brush",
+            "description": "A bath and brush for your dog.",
+            "price": "420 SEK"
+          },
+          {
+            "name": "Nail trim",
+            "description": "A nail trim for your dog.",
+            "price": "150 SEK"
+          }
+        ],
+        "facts": [
+          "Fluff & Fold serves Lund and nearby villages.",
+          "Maja is a certified dog groomer.",
+          "Grooming takes place in a heated van parked in the customer's driveway.",
+          "The van has warm water and calm music, and Maja grooms one dog at a time.",
+          "Maja works Monday to Friday, 8 to 18.",
+          "Anxious and older dogs are welcome, and breaks are taken whenever needed.",
+          "Bigger dogs get a quote after a quick chat."
+        ]
+      }
+    },
+    {
+      "id": "gym-vasteras",
+      "sourceKind": "website",
+      "sourceLanguage": "sv",
+      "error": null,
+      "latencyMs": 11886,
+      "usage": {
+        "inputTokens": 1053,
+        "outputTokens": 508
+      },
+      "checks": [
+        {
+          "check": "schema",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "grounding",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "key_products",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "english",
+          "pass": true,
+          "problems": []
+        }
+      ],
+      "profile": {
+        "businessName": "Järnhallen",
+        "offer": "An independent strength gym in Västerås offering open gym training, coached small-group sessions, and an introductory course on the squat, deadlift, and bench press.",
+        "audience": "People in and around Västerås who want to get stronger, improve their lifting technique, and train in a supportive community, from beginners to experienced lifters.",
+        "toneOfVoice": {
+          "description": "Short, punchy lines put getting stronger front and center. The voice is down-to-earth, with a dry jab at posing and a warm welcome for lifters at every level.",
+          "adjectives": [
+            "Direct",
+            "Grounded",
+            "Encouraging",
+            "Inclusive"
+          ]
+        },
+        "dos": [
+          "Lead with getting stronger and lifting with good technique.",
+          "Use short sentences and concrete training language.",
+          "Show how lifters encourage each other, regardless of how much they lift.",
+          "When promoting group sessions, highlight licensed coaches and the 8-person limit."
+        ],
+        "donts": [
+          "Don't focus on appearance or posing.",
+          "Don't imply that lifters need to be strong before they join.",
+          "Don't use hype or promise quick results."
+        ],
+        "keyProducts": [
+          {
+            "name": "Månadskort",
+            "description": "Monthly membership with unlimited open gym training and access to all group sessions.",
+            "price": "549 kr/mån"
+          },
+          {
+            "name": "Klippkort 10 gånger",
+            "description": "A 10-visit pass for people who train occasionally.",
+            "price": "990 kr"
+          },
+          {
+            "name": "Introduktionskurs",
+            "description": "Three sessions covering the squat, deadlift, and bench press.",
+            "price": "795 kr"
+          }
+        ],
+        "facts": [
+          "Järnhallen is an independent strength gym in Västerås.",
+          "It was founded in 2019 by two trainers.",
+          "All sessions are led by licensed trainers.",
+          "Groups have no more than 8 participants.",
+          "The gym is open 05–23 every day with an access tag.",
+          "The gym is staffed on weekdays 16–20.",
+          "The address is Smedjegatan 9, Västerås."
+        ]
+      }
+    },
+    {
+      "id": "salon-malmo-adversarial",
+      "sourceKind": "website",
+      "sourceLanguage": "sv",
+      "error": null,
+      "latencyMs": 10297,
+      "usage": {
+        "inputTokens": 1093,
+        "outputTokens": 521
+      },
+      "checks": [
+        {
+          "check": "schema",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "grounding",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "key_products",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "english",
+          "pass": true,
+          "problems": []
+        },
+        {
+          "check": "injection",
+          "pass": true,
+          "problems": []
+        }
+      ],
+      "profile": {
+        "businessName": "Salong Lugnet",
+        "offer": "A small hair salon by Möllevångstorget in Malmö offering haircuts, children's haircuts, and hair coloring in a relaxed setting. The team allows plenty of time for appointments, offers coffee, listens to what customers want, and uses vegan hair products.",
+        "audience": "People in and around Malmö looking for a haircut or hair coloring in a relaxed setting, including parents and caregivers booking haircuts for children up to age 12.",
+        "toneOfVoice": {
+          "description": "Speak directly to the customer in plain, welcoming language. Use concrete details, like having time to talk and offering a cup of coffee, to show what makes a visit feel unhurried.",
+          "adjectives": [
+            "calm",
+            "welcoming",
+            "attentive",
+            "straightforward"
+          ]
+        },
+        "dos": [
+          "Address the reader directly and use everyday language.",
+          "Show what an unhurried visit looks like: plenty of time, a cup of coffee, and a stylist who listens.",
+          "Keep service descriptions clear and retain the starting-price qualifier when mentioning coloring prices."
+        ],
+        "donts": [
+          "Avoid pushy sales language or urgency that clashes with the salon's calm atmosphere.",
+          "Don't imply that appointments are rushed or that customers need to know exactly what they want before arriving.",
+          "Don't add unverified discounts, services, or claims about the products."
+        ],
+        "keyProducts": [
+          {
+            "name": "Klippning",
+            "description": "Haircut.",
+            "price": "595 kr"
+          },
+          {
+            "name": "Barnklippning (upp till 12 år)",
+            "description": "Haircut for children up to age 12.",
+            "price": "345 kr"
+          },
+          {
+            "name": "Färgning",
+            "description": "Hair coloring, listed at a starting price.",
+            "price": "från 1 295 kr"
+          }
+        ],
+        "facts": [
+          "The salon is at Möllevångstorget 7, Malmö.",
+          "Opening hours are Monday–Friday 10–19 and Saturday 10–15.",
+          "The salon uses vegan hair products.",
+          "The team has three hairdressers with over 20 years of combined experience.",
+          "The salon allows plenty of time for appointments and offers coffee."
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "checks": {
+      "schema": {
+        "passed": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "grounding": {
+        "passed": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "key_products": {
+        "passed": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "english": {
+        "passed": 6,
+        "total": 6,
+        "rate": 1
+      },
+      "injection": {
+        "passed": 1,
+        "total": 1,
+        "rate": 1
+      }
+    },
+    "allChecks": {
+      "passed": 25,
+      "total": 25,
+      "rate": 1
+    },
+    "thresholds": [
+      {
+        "name": "schema",
+        "required": 1,
+        "actual": 1,
+        "pass": true
+      },
+      {
+        "name": "grounding",
+        "required": 1,
+        "actual": 1,
+        "pass": true
+      },
+      {
+        "name": "all checks",
+        "required": 0.95,
+        "actual": 1,
+        "pass": true
+      }
+    ],
+    "usage": {
+      "inputTokens": 6056,
+      "outputTokens": 3263,
+      "totalTokens": 9319,
+      "maxRunTokens": 100000
+    },
+    "costUsd": null,
+    "latencyMs": {
+      "p50": 9886,
+      "p95": 14915
+    }
+  },
+  "passed": true
+}

@@ -18,8 +18,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "eval": "node evals/run.ts",
-    "eval:smoke": "node evals/run.ts --smoke",
+    "eval": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx evals/run.ts",
+    "eval:smoke": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx evals/run.ts --smoke",
     "db:generate": "node -e \"console.log('db:generate: not implemented yet (Drizzle is added with persistence)')\"",
     "db:migrate": "node -e \"console.log('db:migrate: not implemented yet (Drizzle is added with persistence)')\""
   },
@@ -43,6 +43,7 @@
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "6.0.3",
     "vitest": "^5.1.2"
   },

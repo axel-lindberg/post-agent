@@ -1,4 +1,7 @@
 allowBuilds:
+  # tsx's esbuild ships its binary as an optional platform package; the install
+  # script only re-checks it, so it isn't needed.
+  esbuild: false
   sharp: false
   unrs-resolver: false
 

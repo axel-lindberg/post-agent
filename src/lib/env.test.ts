@@ -106,7 +106,11 @@ describe(".env.example", () => {
     const schemaVars = Object.keys(envSchema.shape).filter(
       (name) => name !== "NODE_ENV",
     );
-    expect(Object.keys(exampleVars).sort()).toEqual(schemaVars.sort());
+    // EVAL_* variables are the eval runner's; evals/env.test.ts checks those.
+    const appVars = Object.keys(exampleVars).filter(
+      (name) => !name.startsWith("EVAL_"),
+    );
+    expect(appVars.sort()).toEqual(schemaVars.sort());
   });
 
   it("contains placeholder values that pass validation", () => {

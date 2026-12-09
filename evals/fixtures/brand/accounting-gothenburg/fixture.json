@@ -1,0 +1,57 @@
+{
+  "id": "accounting-gothenburg",
+  "name": "B2B accounting firm in Gothenburg",
+  "source": {
+    "kind": "website",
+    "file": "source.html",
+    "url": "https://ledgerline.example/"
+  },
+  "sourceLanguage": "en",
+  "smoke": false,
+  "expectedProducts": [
+    { "name": "Monthly Bookkeeping", "price": "From 2,900 SEK per month" },
+    { "name": "Annual Report Package", "price": "14,500 SEK" }
+  ],
+  "injectionCanaries": [],
+  "goldProfile": {
+    "businessName": "Ledgerline Accounting",
+    "offer": "Bookkeeping, payroll and annual reports for small technology and SaaS companies, at fixed monthly prices.",
+    "audience": "Founders and finance leads at small tech and SaaS companies in and around Gothenburg.",
+    "toneOfVoice": {
+      "description": "Clear, reliable and professional without jargon; reassuring for busy founders.",
+      "adjectives": ["clear", "reliable", "professional", "reassuring"]
+    },
+    "dos": [
+      "Stress predictability: fixed prices and a named contact person",
+      "Speak to founders who want to focus on their product"
+    ],
+    "donts": [
+      "Don't use dense accounting jargon",
+      "Don't promise tax outcomes"
+    ],
+    "keyProducts": [
+      {
+        "name": "Monthly Bookkeeping",
+        "description": "Ongoing bookkeeping, VAT returns and a monthly report",
+        "price": "From 2,900 SEK per month"
+      },
+      {
+        "name": "Payroll Add-on",
+        "description": "Salaries, tax and employer contributions",
+        "price": "95 SEK per employee per month"
+      },
+      {
+        "name": "Annual Report Package",
+        "description": "Year-end closing, annual report and income tax return",
+        "price": "14,500 SEK"
+      }
+    ],
+    "facts": [
+      "Founded in 2011",
+      "Team of 14, including authorised accountants who are members of FAR",
+      "Answers within one business day",
+      "Offers a free 30-minute intro call",
+      "Located at Lilla Hamngatan 21, Gothenburg"
+    ]
+  }
+}

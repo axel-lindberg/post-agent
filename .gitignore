@@ -49,3 +49,6 @@ next-env.d.ts
 
 # local sqlite database
 /data/
+
+# eval smoke reports (full-run reports in evals/results/ are committed)
+/evals/results/smoke/
