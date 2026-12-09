@@ -2,6 +2,7 @@ export type ErrorCode =
   | "VALIDATION_ERROR"
   | "NOT_FOUND"
   | "PAYLOAD_TOO_LARGE"
+  | "UNSUPPORTED_MEDIA_TYPE"
   | "UPSTREAM_ERROR"
   | "LLM_OUTPUT_ERROR"
   | "INTERNAL_ERROR";
@@ -46,6 +47,11 @@ export class NotFoundError extends AppError {
 export class PayloadTooLargeError extends AppError {
   readonly code = "PAYLOAD_TOO_LARGE";
   readonly status = 413;
+}
+
+export class UnsupportedMediaTypeError extends AppError {
+  readonly code = "UNSUPPORTED_MEDIA_TYPE";
+  readonly status = 415;
 }
 
 /** A dependency (LLM provider, fetched site, DB) failed. Detail goes in `cause`. */
