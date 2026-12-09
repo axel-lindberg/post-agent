@@ -67,6 +67,9 @@ export function reportToMarkdown(report: EvalReport): string {
 /**
  * Writes `<date>-<promptVersion>.json` and `.md`. Smoke runs go to a
  * git-ignored subfolder: only full runs are committed as baselines.
+ * An existing report is never overwritten: a second run on the same day gets
+ * the start time in its name, so a failed run can't replace a committed
+ * baseline.
  */
 export async function writeReport(
   report: EvalReport,
@@ -74,13 +77,29 @@ export async function writeReport(
 ): Promise<{ json: string; markdown: string }> {
   const dir = report.smoke ? path.join(resultsDir, "smoke") : resultsDir;
   await mkdir(dir, { recursive: true });
-  const base = path.join(
-    dir,
-    `${report.startedAt.slice(0, 10)}-${report.promptVersion}`,
+  const date = report.startedAt.slice(0, 10);
+  const time = report.startedAt.slice(11, 19).replaceAll(":", "");
+  const names = [
+    `${date}-${report.promptVersion}`,
+    `${date}-${time}-${report.promptVersion}`,
+  ];
+
+  for (const name of names) {
+    const base = path.join(dir, name);
+    const paths = { json: `${base}.json`, markdown: `${base}.md` };
+    try {
+      // "wx" fails if the file exists, so the check and the write can't race.
+      await writeFile(paths.json, `${JSON.stringify(report, null, 2)}\n`, {
+        flag: "wx",
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    await writeFile(paths.markdown, reportToMarkdown(report), { flag: "wx" });
+    return paths;
+  }
+  throw new Error(
+    `Eval reports for ${names.join(" and ")} already exist in ${dir}`,
   );
-  const json = `${base}.json`;
-  const markdown = `${base}.md`;
-  await writeFile(json, `${JSON.stringify(report, null, 2)}\n`);
-  await writeFile(markdown, reportToMarkdown(report));
-  return { json, markdown };
 }
