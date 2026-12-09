@@ -1,0 +1,49 @@
+{
+  "name": "postpilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint --max-warnings=0",
+    "lint:fix": "eslint --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "eval": "node evals/run.ts",
+    "eval:smoke": "node evals/run.ts --smoke",
+    "db:generate": "node -e \"console.log('db:generate: not implemented yet (Drizzle is added with persistence)')\"",
+    "db:migrate": "node -e \"console.log('db:migrate: not implemented yet (Drizzle is added with persistence)')\""
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10.16.0",
+    "eslint-config-next": "16.5.1",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.2",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.28.0"
+}
