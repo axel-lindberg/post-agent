@@ -19,6 +19,10 @@ test("responses carry security headers", async ({ request }) => {
   expect(headers["content-security-policy"]).toContain(
     "frame-ancestors 'none'",
   );
+  // Regression: on plain-http local builds this broke asset loading in Safari.
+  expect(headers["content-security-policy"]).not.toContain(
+    "upgrade-insecure-requests",
+  );
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(headers["x-frame-options"]).toBe("DENY");

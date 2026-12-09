@@ -55,13 +55,21 @@ export class RateLimitError extends AppError {
   readonly code = "RATE_LIMITED";
   readonly status = 429;
 
+  /** Whole seconds, at least 1: Retry-After only accepts a non-negative integer. */
+  readonly retryAfterSeconds: number;
+
   constructor(
     readonly scope: RateLimitScope,
-    readonly retryAfterSeconds: number,
+    retryAfterSeconds: number,
   ) {
+    // Token-bucket refill math yields fractions; round up so clients never retry early.
+    const wholeSeconds = Number.isFinite(retryAfterSeconds)
+      ? Math.max(1, Math.ceil(retryAfterSeconds))
+      : 1;
     super(
-      `Token budget exhausted. Try again in ${formatDuration(retryAfterSeconds)}.`,
+      `Token budget exhausted. Try again in ${formatDuration(wholeSeconds)}.`,
     );
+    this.retryAfterSeconds = wholeSeconds;
   }
 }
 

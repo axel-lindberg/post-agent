@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
+// Vercel always serves over HTTPS. Elsewhere (e.g. `next start` on
+// http://localhost) upgrading would break asset loading in Safari.
+const isHttpsDeployment = process.env.VERCEL === "1";
 
 // Next.js inlines small bootstrap scripts and styles, so 'unsafe-inline' is
 // needed without a nonce setup. Dev additionally needs eval (React Refresh)
@@ -16,7 +19,7 @@ const contentSecurityPolicy = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  ...(isDev ? [] : ["upgrade-insecure-requests"]),
+  ...(isHttpsDeployment ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const securityHeaders = [

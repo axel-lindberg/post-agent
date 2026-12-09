@@ -114,6 +114,109 @@ describe("createLogger", () => {
   });
 });
 
+describe("createLogger robustness (regressions)", () => {
+  it("survives an error whose cause chain loops back on itself", () => {
+    const { logger, lines } = captureLogger();
+    const error = new Error("self");
+    error.cause = error;
+    const a = new Error("a");
+    const b = new Error("b", { cause: a });
+    a.cause = b;
+
+    expect(() => logger.error("fail", { error, a })).not.toThrow();
+    expect(lines[0]?.entry).toMatchObject({
+      error: { message: "self", cause: "[Circular]" },
+      a: { message: "a", cause: { message: "b", cause: "[Circular]" } },
+    });
+  });
+
+  it("marks circular objects but logs shared references in full", () => {
+    const { logger, lines } = captureLogger();
+    const shared = { id: 1 };
+    const loop: Record<string, unknown> = { name: "loop" };
+    loop.self = loop;
+    logger.info("refs", { first: shared, second: shared, loop });
+
+    expect(lines[0]?.entry).toMatchObject({
+      first: { id: 1 },
+      second: { id: 1 },
+      loop: { name: "loop", self: "[Circular]" },
+    });
+  });
+
+  it("converts BigInt, Date, Map and Set instead of throwing or emptying", () => {
+    const { logger, lines } = captureLogger();
+    logger.info("types", {
+      id: 10n,
+      resetAt: new Date("2026-02-03T04:05:06.000Z"),
+      bad: new Date("nope"),
+      scopes: new Map([["session", { remaining: 5, token: "t" }]]),
+      tags: new Set(["a", "b"]),
+    });
+
+    expect(lines[0]?.entry).toMatchObject({
+      id: "10",
+      resetAt: "2026-02-03T04:05:06.000Z",
+      bad: "Invalid Date",
+      scopes: { session: { remaining: 5, token: "[REDACTED]" } },
+      tags: ["a", "b"],
+    });
+  });
+
+  it("never throws even if serialization fails", () => {
+    const { logger, lines } = captureLogger();
+    // An own toJSON survives sanitize (functions are copied as-is), so
+    // JSON.stringify calls it and throws; the logger must fall back.
+    const hostile = {
+      toJSON() {
+        throw new Error("nope");
+      },
+    };
+
+    expect(() => logger.info("x", { hostile })).not.toThrow();
+    expect(lines[0]?.entry).toEqual({
+      time: "2026-01-01T00:00:00.000Z",
+      level: "info",
+      msg: "x",
+      logSerializationError: "nope",
+    });
+  });
+
+  it("does not let fields override time, level or msg", () => {
+    const { logger, lines } = captureLogger();
+    logger.error("llm.call.failed", {
+      level: "debug",
+      msg: "spoofed",
+      time: "1999-01-01",
+    });
+
+    expect(lines[0]?.entry).toMatchObject({
+      level: "error",
+      msg: "llm.call.failed",
+      time: "2026-01-01T00:00:00.000Z",
+    });
+  });
+
+  it("redacts sid and passwords inside connection strings", () => {
+    const { logger, lines } = captureLogger();
+    logger.error("db.connect.failed", {
+      sid: "signed-session-value",
+      databaseUrl: "postgresql://app:hunter2@db.internal:5432/postpilot",
+      detail: "connect to redis://default:s3cret@cache:6379 failed",
+      plainUrl: "https://example.com/path",
+    });
+
+    const entry = lines[0]?.entry;
+    expect(entry).toMatchObject({
+      sid: "[REDACTED]",
+      databaseUrl: "postgresql://app:[REDACTED]@db.internal:5432/postpilot",
+      detail: "connect to redis://default:[REDACTED]@cache:6379 failed",
+      plainUrl: "https://example.com/path",
+    });
+    expect(JSON.stringify(entry)).not.toMatch(/hunter2|s3cret/);
+  });
+});
+
 describe("resolveLogLevel", () => {
   it.each([
     ["debug", "debug"],

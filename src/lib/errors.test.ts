@@ -68,6 +68,25 @@ describe("mapError", () => {
     expect(new RateLimitError("global", seconds).message).toContain(text);
   });
 
+  it.each([
+    [12.4, 13],
+    [0.2, 1],
+    [0, 1],
+    [-5, 1],
+    [Number.NaN, 1],
+  ])(
+    "rounds retryAfterSeconds %d up to a valid Retry-After of %i (regression)",
+    (input, expected) => {
+      const mapped = mapError(new RateLimitError("session", input), requestId);
+
+      expect(mapped.headers["retry-after"]).toBe(String(expected));
+      expect(mapped.body.error.retryAfterSeconds).toBe(expected);
+      expect(mapped.body.error.message).toBe(
+        `Token budget exhausted. Try again in ${expected} s.`,
+      );
+    },
+  );
+
   it("hides upstream detail kept in cause", () => {
     const cause = new Error("provider said: invalid key sk-live-abc");
     const mapped = mapError(new UpstreamError({ cause }), requestId);

@@ -24,10 +24,20 @@ const LEVEL_RANK: Record<LogLevel, number> = {
 // metrics like `inputTokens` / `maxTokens` stay visible.
 const SENSITIVE_KEY_SUFFIX =
   /(authorization|cookies?|apikey|token|secret|password)$/;
+// The `sid` session cookie value is a bearer credential.
+const SENSITIVE_EXACT_KEYS = new Set(["sid"]);
 
 function isSensitiveKey(key: string): boolean {
-  return SENSITIVE_KEY_SUFFIX.test(key.toLowerCase().replace(/[-_]/g, ""));
+  const normalized = key.toLowerCase().replace(/[-_]/g, "");
+  return (
+    SENSITIVE_EXACT_KEYS.has(normalized) ||
+    SENSITIVE_KEY_SUFFIX.test(normalized)
+  );
 }
+
+// `scheme://user:password@host` (e.g. DATABASE_URL): keep the user, hide the password.
+const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]*:)[^\s/@]*@/gi;
+
 const REDACTED = "[REDACTED]";
 const MAX_DEPTH = 5;
 
@@ -55,13 +65,18 @@ export function createLogger(options: LoggerOptions): Logger {
 
   const log = (entryLevel: LogLevel, message: string, fields?: LogFields) => {
     if (LEVEL_RANK[entryLevel] < minRank) return;
+    // Reserved keys go last so caller fields can't spoof time/level/msg.
     const entry = {
+      ...(sanitize(
+        { ...bindings, ...fields },
+        0,
+        new WeakSet<object>(),
+      ) as LogFields),
       time: now().toISOString(),
       level: entryLevel,
       msg: message,
-      ...(sanitize({ ...bindings, ...fields }, 0) as LogFields),
     };
-    write(JSON.stringify(entry), entryLevel);
+    write(serialize(entry), entryLevel);
   };
 
   return {
@@ -79,26 +94,77 @@ export function createLogger(options: LoggerOptions): Logger {
   };
 }
 
-function sanitize(value: unknown, depth: number): unknown {
+/** Logging must never throw: a failing log call would mask the real error. */
+function serialize(entry: LogFields): string {
+  try {
+    return JSON.stringify(entry);
+  } catch (error) {
+    return JSON.stringify({
+      time: entry.time,
+      level: entry.level,
+      msg: entry.msg,
+      logSerializationError: error instanceof Error ? error.message : "unknown",
+    });
+  }
+}
+
+/**
+ * Makes a value safe to log: redacts secrets, converts types JSON can't encode,
+ * and cuts cycles. `ancestors` holds only the objects on the current path, so an
+ * object referenced twice is logged twice and only true cycles become "[Circular]".
+ */
+function sanitize(
+  value: unknown,
+  depth: number,
+  ancestors: WeakSet<object>,
+): unknown {
+  if (typeof value === "string") {
+    return value.replace(URL_CREDENTIALS, `$1${REDACTED}@`);
+  }
+  if (typeof value === "bigint") return value.toString();
+  if (value === null || typeof value !== "object") return value;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? "Invalid Date" : value.toISOString();
+  }
+
+  if (depth >= MAX_DEPTH) return "[Truncated]";
+  if (ancestors.has(value)) return "[Circular]";
+
+  ancestors.add(value);
+  try {
+    return sanitizeObject(value, depth, ancestors);
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+function sanitizeObject(
+  value: object,
+  depth: number,
+  ancestors: WeakSet<object>,
+): unknown {
+  const next = (inner: unknown) => sanitize(inner, depth + 1, ancestors);
+
   if (value instanceof Error) {
     return {
       name: value.name,
-      message: value.message,
+      message: next(value.message),
       stack: value.stack,
-      ...(value.cause !== undefined && {
-        cause: sanitize(value.cause, depth + 1),
-      }),
+      ...(value.cause !== undefined && { cause: next(value.cause) }),
     };
   }
-  if (value === null || typeof value !== "object") return value;
-  if (depth >= MAX_DEPTH) return "[Truncated]";
-  if (Array.isArray(value))
-    return value.map((item) => sanitize(item, depth + 1));
+  if (Array.isArray(value) || value instanceof Set) {
+    return [...value].map(next);
+  }
+  const entries: [string, unknown][] =
+    value instanceof Map
+      ? [...value.entries()].map(([key, inner]) => [String(key), inner])
+      : Object.entries(value);
 
   return Object.fromEntries(
-    Object.entries(value).map(([key, inner]) => [
+    entries.map(([key, inner]) => [
       key,
-      isSensitiveKey(key) ? REDACTED : sanitize(inner, depth + 1),
+      isSensitiveKey(key) ? REDACTED : next(inner),
     ]),
   );
 }
