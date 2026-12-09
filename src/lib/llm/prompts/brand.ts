@@ -32,18 +32,26 @@ dos and donts: practical guidance for writing posts in this brand's voice, based
 Language: write the whole profile in English, even when the source is in Swedish or another language. Translate descriptions, guidance and facts into English, but keep the business name, product names and prices exactly as written in the source (e.g. "Kanelbulle", "45 kr"), and keep every number in a fact unchanged.`;
 
 const BLOCK_TAGS = ["website_content", "business_description"] as const;
-// Opening or closing forms of our block tags, with optional whitespace, any case.
+// Opening or closing forms of our block tags, with optional whitespace, any
+// case, and the fullwidth and small `<` (and fullwidth `/`) look-alikes a model may read as `<`.
 const DELIMITER_PATTERN = new RegExp(
-  `<\\s*(/?)\\s*(${BLOCK_TAGS.join("|")})`,
-  "gi",
+  `[<\uFF1C\uFE64]\\s*([/\uFF0F]?)\\s*(${BLOCK_TAGS.join("|")})`,
+  "giu",
 );
+// Invisible format characters (zero-width space, joiners, bidi controls) carry
+// no meaning for brand extraction but can hide a tag from the pattern above,
+// e.g. `<\u200B/website_content>` or `website_\u200Dcontent`.
+const FORMAT_CHARACTERS = /\p{Cf}/gu;
 
 /**
  * Stops source text from closing our block early or opening a fake one: any
- * text that looks like one of our tags loses its `<`.
+ * text that looks like one of our tags loses its `<`. Format characters are
+ * removed first so they can't break up a tag.
  */
 export function neutralizeDelimiters(text: string): string {
-  return text.replace(DELIMITER_PATTERN, "[$1$2");
+  return text
+    .replace(FORMAT_CHARACTERS, "")
+    .replace(DELIMITER_PATTERN, "[$1$2");
 }
 
 export function buildBrandPrompt(source: BrandSource): Prompt {
