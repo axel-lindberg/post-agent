@@ -102,6 +102,28 @@ describe("readJsonBody", () => {
     expect(pulledCount()).toBeLessThan(5);
   });
 
+  it("still returns 413 when cancelling the upload fails (regression)", async () => {
+    const chunk = new TextEncoder().encode("x".repeat(800));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        throw new Error("socket already reset");
+      },
+    });
+    const request = new Request(URL, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": "application/json" },
+      duplex: "half",
+    } as RequestInit);
+
+    await expect(readJsonBody(request, 1024)).rejects.toBeInstanceOf(
+      PayloadTooLargeError,
+    );
+  });
+
   it("accepts a body exactly at the limit", async () => {
     const body = JSON.stringify({ a: "x".repeat(1024 - 8) }); // {"a":""} is 8 bytes
     expect(body).toHaveLength(1024);

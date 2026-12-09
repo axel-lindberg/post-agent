@@ -263,6 +263,80 @@ describe("route", () => {
     });
   });
 
+  it("returns the standard error shape when the handler's Response can't be rebuilt (regression)", async () => {
+    const { route, entries } = setup();
+    // Response.error() has status 0, which `new Response()` rejects.
+    const handler = route({ feature: "posts" }, async () => Response.error());
+
+    const response = await handler(new Request("http://localhost/api/posts"));
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.error.code).toBe("INTERNAL_ERROR");
+    expect(response.headers.get("x-request-id")).toBe(body.error.requestId);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(entries("request.failed")).toHaveLength(1);
+    expect(entries("request.completed")[0]?.entry).toMatchObject({
+      status: 500,
+    });
+  });
+
+  it("logs a client disconnect as aborted (499), not as a server failure (regression)", async () => {
+    const { route, entries } = setup();
+    const controller = new AbortController();
+    const handler = route({ feature: "calendar" }, async ({ ctx }) => {
+      // Simulate an LLM call that is cancelled when the client leaves.
+      controller.abort();
+      ctx.signal.throwIfAborted();
+      return {};
+    });
+
+    const response = await handler(
+      new Request("http://localhost/api/calendar", {
+        signal: controller.signal,
+      }),
+    );
+
+    expect(response.status).toBe(499);
+    expect(entries("request.failed")).toHaveLength(0);
+    expect(entries("request.aborted")[0]?.level).toBe("warn");
+    expect(entries("request.completed")[0]?.entry).toMatchObject({
+      status: 499,
+    });
+  });
+
+  it("still treats non-client aborts (e.g. our own timeout) as failures", async () => {
+    const { route, entries } = setup();
+    const handler = route({ feature: "calendar" }, async () => {
+      throw new DOMException("The operation timed out.", "TimeoutError");
+    });
+
+    const response = await handler(
+      new Request("http://localhost/api/calendar"),
+    );
+
+    expect(response.status).toBe(500);
+    expect(entries("request.failed")).toHaveLength(1);
+    expect(entries("request.aborted")).toHaveLength(0);
+  });
+
+  it("logs the body size even when the body is rejected (regression)", async () => {
+    const { route, entries } = setup();
+    const handler = route(
+      { feature: "brand", body: brandSchema },
+      async () => ({}),
+    );
+    const malformed = `{"description": "${"x".repeat(500)}"`;
+
+    const response = await handler(post(malformed));
+
+    expect(response.status).toBe(400);
+    expect(entries("request.completed")[0]?.entry).toMatchObject({
+      status: 400,
+      bodyBytes: malformed.length,
+    });
+  });
+
   it("gives the handler the request's abort signal", async () => {
     const { route } = setup();
     const controller = new AbortController();

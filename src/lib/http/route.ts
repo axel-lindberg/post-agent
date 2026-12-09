@@ -8,8 +8,9 @@ import {
   type FieldIssue,
 } from "@/lib/errors";
 import {
-  readJsonBody,
   DEFAULT_MAX_BODY_BYTES,
+  parseJsonBytes,
+  readJsonBodyBytes,
 } from "@/lib/http/read-json-body";
 import { logger as rootLogger, type Logger } from "@/lib/logger";
 import { getRequestId, REQUEST_ID_HEADER } from "@/lib/request-id";
@@ -88,12 +89,13 @@ export function createRoute(deps: RouteDeps) {
 
         let body: unknown;
         if (options.body) {
-          const json = await readJsonBody(
+          const bytes = await readJsonBodyBytes(
             request,
             options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES,
           );
-          bodyBytes = json.bytes;
-          body = parseOrThrow(options.body, json.value);
+          // Recorded before parsing so rejected bodies are still logged with their size.
+          bodyBytes = bytes.byteLength;
+          body = parseOrThrow(options.body, parseJsonBytes(bytes));
         }
 
         const result = await handler({
@@ -102,24 +104,45 @@ export function createRoute(deps: RouteDeps) {
           ctx: { requestId, logger: log, signal: request.signal },
           request,
         });
-        response = result instanceof Response ? result : Response.json(result);
+        // Inside the try: rebuilding an unusual Response (e.g. Response.error(),
+        // or one whose body was already read) throws, and that must still end
+        // in the standard error shape and a completion log.
+        response = withStandardHeaders(
+          result instanceof Response ? result : Response.json(result),
+          requestId,
+        );
       } catch (error) {
-        logFailure(log, error);
-        response = toErrorResponse(error, requestId);
+        if (request.signal.aborted) {
+          // The client left; not a server failure. Only the request's own signal
+          // counts: an AbortError from our own timeout is a real failure.
+          log.warn("request.aborted");
+          response = withStandardHeaders(
+            new Response(null, { status: CLIENT_CLOSED_REQUEST }),
+            requestId,
+          );
+        } else {
+          logFailure(log, error);
+          response = withStandardHeaders(
+            toErrorResponse(error, requestId),
+            requestId,
+          );
+        }
       }
 
-      const finalResponse = withStandardHeaders(response, requestId);
       log.info("request.completed", {
         method: request.method,
         path: new URL(request.url).pathname,
-        status: finalResponse.status,
+        status: response.status,
         durationMs: Math.round(deps.now() - startedAt),
         ...(bodyBytes !== undefined && { bodyBytes }),
       });
-      return finalResponse;
+      return response;
     };
   };
 }
+
+/** Non-standard but widely used (nginx) status for "client closed the request". */
+const CLIENT_CLOSED_REQUEST = 499;
 
 /** Default instance used by the app's route handlers. */
 export const route = createRoute({
