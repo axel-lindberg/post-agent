@@ -1,0 +1,11 @@
+allowBuilds:
+  sharp: false
+  unrs-resolver: false
+
+# eslint-config-next >=16.4 officially supports ESLint 10, but these transitive
+# plugins have not widened their declared eslint peer ranges yet. Each value is
+# the plugin's own range plus ^10. Remove once upstream catches up.
+overrides:
+  "eslint-plugin-import>eslint:peer": "^2 || ^3 || ^4 || ^5 || ^6 || ^7.2.0 || ^8 || ^9 || ^10"
+  "eslint-plugin-jsx-a11y>eslint:peer": "^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9 || ^10"
+  "eslint-plugin-react>eslint:peer": "^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7 || ^10"
