@@ -19,7 +19,7 @@ The bar: **small scope, production quality.** Every feature that ships is typed,
 
 - **Next.js** (App Router) + **React** + **TypeScript** (strict mode)
 - **Tailwind CSS** for styling
-- **Anthropic Claude API** via `@anthropic-ai/sdk` (server-side only)
+- **OpenAI API** via the official `openai` SDK (server-side only)
 - **Zod** for all runtime validation (env, API input, LLM output)
 - **Upstash Redis** for rate limiting and token budgets
 - **Postgres** (Neon/Supabase) via **Drizzle ORM** for persistence
@@ -59,7 +59,7 @@ src/
   features/               # feature modules: brand/, calendar/, posts/
   lib/
     llm/
-      client.ts           # the ONLY place that calls the Anthropic SDK
+      client.ts           # the ONLY place that calls the OpenAI SDK
       prompts/            # versioned prompt templates
       schemas.ts          # Zod schemas for every LLM output
     ratelimit/            # token-based rate limiter (see below)
@@ -84,7 +84,7 @@ tests/
 - `strict: true`. No `any`, and no `@ts-ignore` without a comment explaining why.
 - Validate external data at the boundary with Zod (request bodies, env vars, LLM output, fetched pages, DB JSON columns). Inside the boundary, trust the types.
 - Keep functions small and pure where possible. Side effects (LLM calls, DB, Redis, network) live in clearly named modules and are injected or mockable.
-- Server-only code must import `server-only`. The Anthropic key, Redis credentials and DB URL must never reach the client bundle.
+- Server-only code must import `server-only`. The OpenAI key, Redis credentials and DB URL must never reach the client bundle.
 - Use named exports. Use descriptive names over comments. Write comments to explain *why*, not *what*.
 
 ### Error handling
@@ -96,16 +96,16 @@ tests/
 ### Configuration
 - All env vars are defined and validated in `lib/env.ts`. The app fails fast at startup if one is missing or malformed.
 - Keep `.env.example` up to date with every variable, using a placeholder value and a comment.
-- The model ID is configurable via `ANTHROPIC_MODEL`. Never hardcode it in feature code.
+- The model ID is configurable via `OPENAI_MODEL`. Never hardcode it in feature code.
 
 ## LLM integration rules
 
 - **Single entry point.** All model calls go through `lib/llm/client.ts`. It handles rate-limit reservation, timeouts, retries, usage accounting, logging and output validation. Feature code never imports the SDK directly.
-- **Structured output.** Every generation returns JSON matching a Zod schema in `lib/llm/schemas.ts`. Use tool use / JSON schema to constrain the model, then validate with Zod. On a validation failure, retry **once** with the validation error appended. If it fails again, throw `LlmOutputError`.
+- **Structured output.** Every generation returns JSON matching a Zod schema in `lib/llm/schemas.ts`. Use OpenAI Structured Outputs (strict JSON schema) to constrain the model, then validate with Zod. On a validation failure, retry **once** with the validation error appended. If it fails again, throw `LlmOutputError`.
 - **Versioned prompts.** Each prompt in `lib/llm/prompts/` exports a `version` string (e.g. `calendar@3`). Bump the version on any change that affects behavior. Prompt versions are logged with every call and recorded in eval reports.
 - **Prompt injection.** Scraped website content is untrusted data. Wrap it in clearly delimited blocks, tell the model to treat it only as reference material, and never put it in the system prompt. The model must never take actions based on page content.
 - **Grounding.** Posts must use only facts present in the brand profile. No invented prices, opening hours, offers or claims. Evals enforce this (see below).
-- **Limits.** Set an explicit `max_tokens` on every call, plus a timeout (default 30 s). Retry transient errors (429/5xx/overloaded) with exponential backoff and jitter, at most 2 retries. Never retry validation errors in a loop.
+- **Limits.** Set an explicit output-token cap on every call (`max_output_tokens` in the Responses API), plus a timeout (default 30 s). Retry transient errors (429/5xx/overloaded) with exponential backoff and jitter, at most 2 retries. Never retry validation errors in a loop.
 - **Streaming** is allowed for calendar generation, but the final result must still be validated before it is persisted.
 - **Tests never hit the real API.** Unit, integration and e2e tests use a mock client with recorded fixtures. Only `pnpm eval` calls the real model.
 
@@ -118,10 +118,10 @@ Rate limits are measured in **tokens, not requests**. One request can range from
 - If auth is added later, key on user ID instead. The limiter interface must not change.
 
 ### Algorithm: reserve → call → reconcile
-1. **Estimate.** Before the call, estimate the cost as `input_tokens + max_tokens`. Get the input count from Anthropic's token-counting endpoint, or use a conservative local estimate (characters ÷ 3) if that is unavailable.
+1. **Estimate.** Before the call, estimate the cost as `input_tokens + output_token_cap`. Get the input count from the provider's token-counting support where available, or use a conservative local estimate (characters ÷ 3) if that is unavailable.
 2. **Reserve.** Atomically deduct the estimate from the caller's budget with a Redis **Lua script** (a token bucket or sliding window, refilled continuously). If the budget is too small, reject with no model call.
 3. **Call** the model.
-4. **Reconcile.** Read the actual `usage.input_tokens + usage.output_tokens` from the response and refund the difference between the reservation and actual usage. If the call fails before any tokens were used, refund the whole reservation.
+4. **Reconcile.** Read the actual input + output token usage from the response and refund the difference between the reservation and actual usage. If the call fails before any tokens were used, refund the whole reservation.
 
 ### Limits (all configurable via env)
 | Scope | Default | Purpose |
@@ -190,7 +190,7 @@ Evals are a first-class part of the project. Any change to prompts, schemas or m
 1. Install with pnpm (cached)
 2. `lint` → `typecheck` → `test` → `build`
 3. `test:e2e` (Playwright, mocked LLM)
-4. `eval:smoke`, only when files under `src/lib/llm/**` or `evals/**` change (path filter), using the `ANTHROPIC_API_KEY` secret. It fails the build if thresholds are missed.
+4. `eval:smoke`, only when files under `src/lib/llm/**` or `evals/**` change (path filter), using the `OPENAI_API_KEY` secret. It fails the build if thresholds are missed.
 
 Also:
 - `eval.yml`: the full eval suite, run manually (`workflow_dispatch`) and nightly. It uploads the report as an artifact.
@@ -242,5 +242,5 @@ A change is done when:
 - Plan before large changes. For anything touching more than ~3 files, write a short plan first and confirm it.
 - Work in small, verifiable steps. Run the relevant tests after each step.
 - If a requirement here conflicts with a request, point out the conflict instead of silently picking one.
-- Don't invent API details. Check the Anthropic, Next.js and Upstash docs when unsure, especially for model IDs, token counting and structured output features.
+- Don't invent API details. Check the OpenAI, Next.js and Upstash docs when unsure, especially for model IDs, token counting and structured output features.
 - Prefer boring, well-understood solutions. This is a demo of engineering judgment, not of cleverness.
